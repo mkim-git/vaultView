@@ -6602,8 +6602,8 @@
         }
 
         const pool = type === 'embed'
-          ? [...state.otherFiles, ...state.mdFiles]
-          : [...state.mdFiles, ...state.baseFiles];
+          ? [...state.otherFiles, ...state.mdFiles, ...state.baseFiles]
+          : [...state.mdFiles, ...state.baseFiles, ...state.otherFiles];
 
         const titleCount = new Map();
         for (const p of pool) {
