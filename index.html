@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#1e1e1e" />
-  <title>GitVault - 웹 옵시디언</title>
+  <title>QooVault</title>
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -385,7 +385,7 @@
             </svg>
           </div>
           <div class="truncate">
-            <div class="text-sm font-bold leading-tight truncate" id="vaultTitle">GitVault</div>
+            <div class="text-sm font-bold leading-tight truncate" id="vaultTitle">QooVault</div>
             <div class="text-[11px] text-gray-500 dark:text-obsidian-muted leading-tight truncate" id="vaultSubtitle">연결 필요</div>
           </div>
         </div>
@@ -541,7 +541,7 @@
               <path d="M12 2v20M4 7l8 4 8-4" stroke-linejoin="round" stroke-opacity="0.5"/>
             </svg>
           </div>
-          <h2 id="emptyStateTitle" class="text-lg font-semibold text-gray-800 dark:text-gray-200 mb-1">GitVault에 오신 것을 환영합니다</h2>
+          <h2 id="emptyStateTitle" class="text-lg font-semibold text-gray-800 dark:text-gray-200 mb-1">QooVault에 오신 것을 환영합니다</h2>
           <p id="emptyStateDesc" class="text-sm max-w-md mb-5 leading-relaxed">로컬 파일 없이 GitHub 저장소와 직접 연동하여 PC와 모바일 어디서나 마크다운 노트를 관리하세요.</p>
           <div id="emptyStateGuestActions" class="flex flex-wrap items-center justify-center gap-2.5">
             <button id="btnEmptySettings" class="px-4 py-2 text-sm font-medium rounded-xl bg-violet-600 hover:bg-violet-700 text-white transition shadow-sm">GitHub 연결 설정</button>
@@ -627,7 +627,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <div class="sm:col-span-2">
             <label class="block text-xs font-semibold mb-1 text-gray-600 dark:text-gray-300">저장소 (owner/repo)</label>
-            <input id="inputRepo" type="text" placeholder="username/my-obsidian-vault" class="w-full px-3 py-2 rounded-lg bg-gray-100 dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:border-violet-500 focus:outline-none text-xs font-mono" />
+            <input id="inputRepo" type="text" value="mkim-git/vaultData" placeholder="mkim-git/vaultData" class="w-full px-3 py-2 rounded-lg bg-gray-100 dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:border-violet-500 focus:outline-none text-xs font-mono" />
           </div>
           <div>
             <label class="block text-xs font-semibold mb-1 text-gray-600 dark:text-gray-300">브랜치</label>
@@ -636,7 +636,7 @@
         </div>
         <div>
           <label class="block text-xs font-semibold mb-1 text-gray-600 dark:text-gray-300">템플릿 폴더 경로 (선택)</label>
-          <input id="inputTemplateFolder" type="text" placeholder="예: 3_Resources/Templates" class="w-full px-3 py-2 rounded-lg bg-gray-100 dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:border-violet-500 focus:outline-none text-xs font-mono" />
+          <input id="inputTemplateFolder" type="text" value="3. Resource/09. Templete" placeholder="예: 3. Resource/09. Templete" class="w-full px-3 py-2 rounded-lg bg-gray-100 dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:border-violet-500 focus:outline-none text-xs font-mono" />
           <p class="mt-1 text-[11px] text-gray-500 dark:text-obsidian-muted">지정한 폴더(하위 폴더 포함)의 <code>.md</code> 노트가 새 노트 템플릿 목록에 표시됩니다. 비워두면 이름에 <code>template</code>/<code>템플릿</code>이 포함된 폴더를 자동 탐색합니다.</p>
         </div>
         <div id="testResultBox" class="hidden p-2.5 rounded-lg text-xs"></div>
@@ -842,7 +842,7 @@
       // ============================================================
       // 1-2. IndexedDB 캐시 헬퍼 (파일 트리 & 노트 본문)
       // ============================================================
-      const IDB_NAME = 'gitvault_cache_v1';
+      const IDB_NAME = 'qoovault_cache_v1';
       const IDB_VERSION = 1;
       let idbPromise = null;
 
@@ -1092,16 +1092,18 @@
       // ============================================================
       // 3. 앱 상태 관리
       // ============================================================
-      const STORAGE_KEY = 'gitvault_config_v1';
-      const APP_SETTINGS_KEY = 'gitvault_settings_v1';
+      const STORAGE_KEY = 'qoovault_config_v1';
+      const APP_SETTINGS_KEY = 'qoovault_settings_v1';
+      const DEFAULT_REPO = 'mkim-git/vaultData';
+      const DEFAULT_TEMPLATE_FOLDER = '3. Resource/09. Templete';
       const mobileReadOnlyQuery = window.matchMedia('(max-width: 767px), (hover: none) and (pointer: coarse)');
       const isReadOnlyMobile = () => mobileReadOnlyQuery.matches;
 
       const state = {
         mode: 'none', // 'none' | 'github'
-        config: { token: '', repo: '', branch: 'main' },
+        config: { token: '', repo: DEFAULT_REPO, branch: 'main' },
         settings: {
-          templateFolder: '',
+          templateFolder: DEFAULT_TEMPLATE_FOLDER,
           theme: 'dark',
           viewMode: window.innerWidth < 1024 ? 'preview' : 'split'
         },
@@ -1459,8 +1461,8 @@
           } else {
             showToast('저장소 트리가 커서 일부 파일이 누락될 수 있습니다(truncated).', 'warning');
           }
-          els.vaultTitle.textContent = repo.split('/')[1] || repo;
-          els.vaultSubtitle.textContent = `${branch} · GitHub`;
+          els.vaultTitle.textContent = document.title;
+          els.vaultSubtitle.textContent = `GitHub · ${repo.split('/')[1] || repo} · ${branch}`;
           renderFileTree();
           showToast(`볼트 동기화 완료 (노트 ${state.mdFiles.length}개)`, 'success');
           await indexAllNotes(false);
@@ -1550,8 +1552,8 @@
         }
         if (meta && Array.isArray(meta.blobs) && meta.blobs.length > 0) {
           rebuildFileIndex(meta.blobs);
-          els.vaultTitle.textContent = state.config.repo.split('/')[1] || state.config.repo;
-          els.vaultSubtitle.textContent = `${state.config.branch} · 캐시됨`;
+          els.vaultTitle.textContent = document.title;
+          els.vaultSubtitle.textContent = `캐시됨 · ${state.config.repo.split('/')[1] || state.config.repo} · ${state.config.branch}`;
           renderFileTree();
           renderTagFilterBar();
         }
@@ -4801,7 +4803,7 @@
           const isConnected = state.mode === 'github';
           els.emptyStateTitle.textContent = isConnected
             ? '문서를 선택하세요'
-            : 'GitVault에 오신 것을 환영합니다';
+            : 'QooVault에 오신 것을 환영합니다';
           els.emptyStateDesc.textContent = isConnected
             ? (isReadOnlyMobile()
                 ? '좌측 메뉴에서 열람할 노트를 선택하세요.'
@@ -6422,9 +6424,9 @@
 
       function openSettingsModal() {
         els.inputToken.value = state.config.token || '';
-        els.inputRepo.value = state.config.repo || '';
+        els.inputRepo.value = state.config.repo || DEFAULT_REPO;
         els.inputBranch.value = state.config.branch || 'main';
-        els.inputTemplateFolder.value = state.settings.templateFolder || '';
+        els.inputTemplateFolder.value = state.settings.templateFolder || DEFAULT_TEMPLATE_FOLDER;
         els.testResultBox.classList.add('hidden');
         els.settingsModal.classList.remove('hidden');
         els.settingsModal.classList.add('flex');
@@ -7486,14 +7488,14 @@
 
       els.btnSaveSettings.addEventListener('click', async () => {
         const token = els.inputToken.value.trim();
-        const repo = els.inputRepo.value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/$/, '');
+        const repo = (els.inputRepo.value.trim() || DEFAULT_REPO).replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/$/, '');
         const branch = els.inputBranch.value.trim() || 'main';
         const normTpl = normalizeTargetFolder(els.inputTemplateFolder.value);
         if (!normTpl.ok) {
           showToast('올바른 템플릿 폴더 경로를 입력해 주세요.', 'warning');
           return;
         }
-        const templateFolder = normTpl.value;
+        const templateFolder = normTpl.value || DEFAULT_TEMPLATE_FOLDER;
         if (!repo || !repo.includes('/')) {
           showToast('저장소 경로를 "owner/repo" 형식으로 입력해 주세요.', 'warning');
           return;
