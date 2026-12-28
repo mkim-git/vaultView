@@ -94,7 +94,7 @@ self.addEventListener('fetch', (e) => {
 async function handlePreviewRead(reqUrl, scopeUrl) {
   const cfg = await loadGhConfig();
   if (!cfg?.token) {
-    return new Response('GitHub 인증 정보가 없습니다. GitVault에서 다시 열어주세요.', {
+    return new Response('GitHub 인증 정보가 없습니다. QooVault에서 다시 열어주세요.', {
       status: 401,
       headers: { 'Content-Type': 'text/plain; charset=utf-8' },
     });
