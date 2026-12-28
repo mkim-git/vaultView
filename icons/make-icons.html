@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>QooVault 아이콘 PNG 생성기</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #141418; color: #eee; max-width: 900px; margin: 24px auto; padding: 0 16px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; background: #1e1e24; padding: 14px; border-radius: 12px; margin-bottom: 20px; }
+    label { font-size: 13px; display: flex; align-items: center; gap: 8px; }
+    button { background: #7c3aed; color: #fff; border: 0; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 14px; }
+    .card { background: #1e1e24; border-radius: 12px; padding: 12px; text-align: center; }
+    .checker {
+      display: flex; align-items: center; justify-content: center; height: 128px; border-radius: 8px; margin-bottom: 8px;
+      background-image: linear-gradient(45deg, #2c2c34 25%, transparent 25%),
+                        linear-gradient(-45deg, #2c2c34 25%, transparent 25%),
+                        linear-gradient(45deg, transparent 75%, #2c2c34 75%),
+                        linear-gradient(-45deg, transparent 75%, #2c2c34 75%);
+      background-size: 16px 16px; background-position: 0 0, 0 8px, 8px -8px, -8px 0; background-color: #202026;
+    }
+    .checker canvas { max-width: 112px; max-height: 112px; }
+    .name { font-size: 13px; font-weight: 600; }
+    .meta { font-size: 11px; color: #aaa; margin: 4px 0 8px; }
+  </style>
+</head>
+<body>
+  <h2>QooVault 투명 배경 PNG 5종 생성기</h2>
+  <div class="controls">
+    <input type="file" id="fileInput" accept="image/*" />
+    <label>배경 밝기 한계 <input type="range" id="maxT" min="40" max="150" value="110" /><span id="maxTVal">110</span></label>
+    <label>보라 채도 보호 <input type="range" id="pSigT" min="6" max="45" value="20" /><span id="pSigTVal">20</span></label>
+    <button id="btnAll" disabled>5개 모두 다운로드</button>
+  </div>
+  <div class="grid" id="grid"></div>
+
+  <script>
+    const SPECS = [
+      { name: 'favicon-32.png', size: 32, pad: 0.02, desc: 'PC 탭 파비콘' },
+      { name: 'icon-192.png', size: 192, pad: 0.12, desc: 'Android 홈·알림' },
+      { name: 'icon-512.png', size: 512, pad: 0.14, desc: 'Android 스플래시' },
+      { name: 'logo-header.png', size: 128, pad: 0.03, desc: '사이드바 헤더 로고' },
+      { name: 'logo-main.png', size: 256, pad: 0.06, desc: '메인 빈 화면 로고' },
+    ];
+
+    let srcImg = null;
+    const outCanvases = new Map();
+    const grid = document.getElementById('grid');
+    const maxTInput = document.getElementById('maxT');
+    const pSigTInput = document.getElementById('pSigT');
+    const btnAll = document.getElementById('btnAll');
+
+    function downloadCanvas(canvas, filename) {
+      canvas.toBlob(blob => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }, 'image/png');
+    }
+
+    function renderAll() {
+      if (!srcImg) return;
+      const maxT = Number(maxTInput.value);
+      const pSigT = Number(pSigTInput.value);
+      document.getElementById('maxTVal').textContent = maxT;
+      document.getElementById('pSigTVal').textContent = pSigT;
+
+      const W = srcImg.naturalWidth, H = srcImg.naturalHeight;
+      const sc = document.createElement('canvas');
+      sc.width = W; sc.height = H;
+      const sctx = sc.getContext('2d');
+      sctx.drawImage(srcImg, 0, 0);
+      const imgData = sctx.getImageData(0, 0, W, H);
+      const d = imgData.data;
+      const out = new Uint8ClampedArray(d);
+      const visited = new Uint8Array(W * H);
+
+      // 우측 하단 별표(워터마크) 영역 강제 투명화
+      for (let y = Math.floor(H * 0.81); y < H; y++) {
+        for (let x = Math.floor(W * 0.81); x < W; x++) {
+          const p = y * W + x;
+          out[p * 4 + 3] = 0;
+          visited[p] = 1;
+        }
+      }
+
+      const isBg = (p) => {
+        const i = p * 4;
+        if (d[i + 3] < 20) return true;
+        const r = d[i], g = d[i + 1], b = d[i + 2];
+        const mx = Math.max(r, g, b);
+        const pSig = Math.max(b - g, (r + b) * 0.5 - g);
+        return (mx <= maxT && pSig <= pSigT) || (mx <= 55 && pSig <= 12);
+      };
+
+      // 외곽에서 연결된 어두운 배경·차콜 프레임만 flood-fill 제거 (큐브 내부 어두운 선 보호)
+      const q = new Int32Array(W * H);
+      let qh = 0, qt = 0;
+      const push = (x, y) => {
+        if (x < 0 || y < 0 || x >= W || y >= H) return;
+        const p = y * W + x;
+        if (visited[p] || !isBg(p)) return;
+        visited[p] = 1;
+        q[qt++] = p;
+      };
+      for (let x = 0; x < W; x++) { push(x, 0); push(x, H - 1); }
+      for (let y = 0; y < H; y++) { push(0, y); push(W - 1, y); }
+      [[0.22,0.22],[0.78,0.22],[0.22,0.78],[0.78,0.78]].forEach(([rx, ry]) =>
+        push(Math.floor(W * rx), Math.floor(H * ry))
+      );
+
+      while (qh < qt) {
+        const p = q[qh++];
+        out[p * 4 + 3] = 0;
+        const x = p % W, y = (p - x) / W;
+        push(x - 1, y); push(x + 1, y); push(x, y - 1); push(x, y + 1);
+      }
+
+      // 경계 안티에일리어싱 완화
+      for (let y = 1; y < H - 1; y++) {
+        for (let x = 1; x < W - 1; x++) {
+          const p = y * W + x;
+          if (out[p * 4 + 3] === 0) continue;
+          const touchesBg = visited[p - 1] || visited[p + 1] || visited[p - W] || visited[p + W];
+          if (touchesBg) {
+            const i = p * 4;
+            const pSig = Math.max(d[i + 2] - d[i + 1], (d[i] + d[i + 2]) * 0.5 - d[i + 1]);
+            if (pSig < pSigT + 14) out[i + 3] = Math.round(out[i + 3] * 0.45);
+          }
+        }
+      }
+
+      imgData.data.set(out);
+      sctx.putImageData(imgData, 0, 0);
+
+      // 불투명 큐브 본체 기준 바운딩 박스 계산
+      let minX = W, minY = H, maxX = -1, maxY = -1;
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          if (out[(y * W + x) * 4 + 3] > 180) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX < minX) return;
+
+      const side = Math.max(maxX - minX + 1, maxY - minY + 1);
+      const cx = (minX + maxX + 1) / 2;
+      const cy = (minY + maxY + 1) / 2;
+
+      grid.innerHTML = '';
+      outCanvases.clear();
+      SPECS.forEach(({ name, size, pad, desc }) => {
+        const c = document.createElement('canvas');
+        c.width = c.height = size;
+        const ctx = c.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        const scale = (size * (1 - pad * 2)) / side;
+        ctx.drawImage(sc, 0, 0, W, H, size / 2 - cx * scale, size / 2 - cy * scale, W * scale, H * scale);
+        outCanvases.set(name, c);
+
+        const card = document.createElement('div');
+        card.className = 'card';
+        const wrap = document.createElement('div');
+        wrap.className = 'checker';
+        wrap.appendChild(c);
+        const title = document.createElement('div');
+        title.className = 'name';
+        title.textContent = name;
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        meta.textContent = `${desc} · ${size}×${size} · 여백 ${Math.round(pad * 100)}%`;
+        const btn = document.createElement('button');
+        btn.textContent = '다운로드';
+        btn.onclick = () => downloadCanvas(c, name);
+        card.append(wrap, title, meta, btn);
+        grid.appendChild(card);
+      });
+      btnAll.disabled = false;
+    }
+
+    document.getElementById('fileInput').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        srcImg = img;
+        renderAll();
+        URL.revokeObjectURL(url);
+      };
+      img.src = url;
+    });
+    maxTInput.addEventListener('input', renderAll);
+    pSigTInput.addEventListener('input', renderAll);
+    btnAll.addEventListener('click', () => {
+      SPECS.forEach(({ name }, idx) => {
+        setTimeout(() => {
+          const c = outCanvases.get(name);
+          if (c) downloadCanvas(c, name);
+        }, idx * 250);
+      });
+    });
+  </script>
+</body>
+</html>

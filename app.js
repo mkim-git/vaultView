@@ -5441,6 +5441,8 @@
     els.html.classList.toggle('dark', isDark);
     els.themeIcon.textContent = isDark ? '🌙' : '☀️';
     els.themeLabel.textContent = isDark ? '다크' : '라이트';
+    const metaTheme = document.getElementById('metaThemeColor');
+    if (metaTheme) metaTheme.setAttribute('content', isDark ? '#111111' : '#ffffff');
   }
 
   function openSettingsModal() {
