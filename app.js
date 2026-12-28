@@ -3962,7 +3962,6 @@
         state.viewMode = 'preview';
         els.currentFileTitle.textContent = getBaseName(path);
         els.currentFilePath.textContent = path;
-        els.btnDelete.disabled = true;
         closePropDrawer();
         renderFrontmatter(null);
         els.frontmatterContainer.classList.add('hidden');
@@ -4020,7 +4019,6 @@
       els.markdownEditor.value = content;
       els.currentFileTitle.textContent = isBase ? getBaseDisplayName(path) : getNoteTitleFromPath(path);
       els.currentFilePath.textContent = path;
-      els.btnDelete.disabled = false;
       const requestedSubpath = String(options.subpath || '').trim();
       if (isBase) {
         const viewState = getBaseViewState(path);
@@ -4416,7 +4414,6 @@
     els.markdownEditor.value = template;
     els.currentFileTitle.textContent = finalName;
     els.currentFilePath.textContent = path;
-    els.btnDelete.disabled = false;
     pushNavHistory({ type: 'note', path });
     updateDirtyState();
     applyViewMode();
@@ -4669,7 +4666,6 @@
       els.markdownEditor.value = '';
       els.currentFileTitle.textContent = '문서를 선택하세요';
       els.currentFilePath.textContent = '';
-      els.btnDelete.disabled = true;
       renderFrontmatter(null);
       saveLastScreen();
     }
@@ -5095,7 +5091,6 @@
         els.markdownEditor.value = content;
         els.currentFileTitle.textContent = getBaseDisplayName(path);
         els.currentFilePath.textContent = path;
-        els.btnDelete.disabled = false;
         pushNavHistory({ type: 'note', path });
         refreshExplorerViews();
         showToast(`새 베이스 임시 생성: 저장 버튼을 눌러 커밋하세요`, 'info');
@@ -6146,11 +6141,6 @@
     } else {
       doSync();
     }
-  });
-
-  els.btnDelete.addEventListener('click', () => {
-    if (!state.activePath || isReadOnlyMobile()) return;
-    deleteFile(state.activePath);
   });
 
   els.btnReloadLatest.addEventListener('click', () => {
