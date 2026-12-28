@@ -3022,7 +3022,7 @@
 
       function formatBaseCellHtml(val, propKey, ctx, forceBadge = false) {
         if (propKey === 'file.name' || propKey === 'file.basename') {
-          return `<span class="font-semibold text-violet-700 dark:text-violet-300 whitespace-nowrap">📄 ${escapeHtml(ctx.file.basename)}</span>`;
+          return `<span class="font-semibold text-violet-700 dark:text-violet-300 whitespace-nowrap">${escapeHtml(ctx.file.basename)}</span>`;
         }
         if (propKey === 'file.folder') {
           return `<span class="text-gray-500 dark:text-obsidian-muted whitespace-nowrap">${escapeHtml(ctx.file.folder || '/')}</span>`;
@@ -7673,17 +7673,63 @@
         (folderEl || fileEl).classList.add('opacity-50');
       });
 
+      let explorerAutoScrollRaf = null;
+      let explorerAutoScrollSpeed = 0;
+
+      const stopExplorerAutoScroll = () => {
+        explorerAutoScrollSpeed = 0;
+        if (explorerAutoScrollRaf !== null) {
+          cancelAnimationFrame(explorerAutoScrollRaf);
+          explorerAutoScrollRaf = null;
+        }
+      };
+
+      const runExplorerAutoScroll = () => {
+        if (!state.explorerDragState || explorerAutoScrollSpeed === 0) {
+          explorerAutoScrollRaf = null;
+          return;
+        }
+        els.fileTree.scrollTop += explorerAutoScrollSpeed;
+        explorerAutoScrollRaf = requestAnimationFrame(runExplorerAutoScroll);
+      };
+
+      const updateExplorerAutoScroll = (clientY) => {
+        const rect = els.fileTree.getBoundingClientRect();
+        const edge = 48; // 상/하단 자동 스크롤 감지 여백(px)
+        const maxSpeed = 12; // 프레임당 최대 스크롤 속도(px)
+        if (clientY < rect.top + edge) {
+          const ratio = Math.min(1, Math.max(0, (rect.top + edge - clientY) / edge));
+          explorerAutoScrollSpeed = -Math.ceil(ratio * maxSpeed);
+        } else if (clientY > rect.bottom - edge) {
+          const ratio = Math.min(1, Math.max(0, (clientY - (rect.bottom - edge)) / edge));
+          explorerAutoScrollSpeed = Math.ceil(ratio * maxSpeed);
+        } else {
+          stopExplorerAutoScroll();
+          return;
+        }
+        if (explorerAutoScrollRaf === null) {
+          explorerAutoScrollRaf = requestAnimationFrame(runExplorerAutoScroll);
+        }
+      };
+
       els.fileTree.addEventListener('dragend', () => {
         state.explorerDragState = null;
         els.fileTree.querySelectorAll('.opacity-50').forEach(el => el.classList.remove('opacity-50'));
         clearExplorerDragHighlight();
+        stopExplorerAutoScroll();
       });
 
       els.fileTree.addEventListener('dragover', (e) => {
         const drag = state.explorerDragState;
         if (!drag) return;
+        updateExplorerAutoScroll(e.clientY);
+
         const folderEl = e.target.closest('[data-folder-path]');
-        const targetFolder = folderEl ? folderEl.dataset.folderPath : '';
+        const fileEl = e.target.closest('[data-file-path]');
+        const targetFolder = folderEl
+          ? folderEl.dataset.folderPath
+          : (fileEl ? getFolderFromPath(fileEl.dataset.filePath) : '');
+
         if (!canDropExplorerTarget(drag, targetFolder)) {
           clearExplorerDragHighlight();
           return;
@@ -7701,16 +7747,22 @@
       els.fileTree.addEventListener('dragleave', (e) => {
         if (!els.fileTree.contains(e.relatedTarget)) {
           clearExplorerDragHighlight();
+          stopExplorerAutoScroll();
         }
       });
 
       els.fileTree.addEventListener('drop', async (e) => {
+        stopExplorerAutoScroll();
         const drag = state.explorerDragState;
         state.explorerDragState = null;
         clearExplorerDragHighlight();
         if (!drag) return;
         const folderEl = e.target.closest('[data-folder-path]');
-        const targetFolder = folderEl ? folderEl.dataset.folderPath : '';
+        const fileEl = e.target.closest('[data-file-path]');
+        const targetFolder = folderEl
+          ? folderEl.dataset.folderPath
+          : (fileEl ? getFolderFromPath(fileEl.dataset.filePath) : '');
+
         if (!canDropExplorerTarget(drag, targetFolder)) return;
         e.preventDefault();
         if (drag.type === 'file') {
