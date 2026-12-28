@@ -134,6 +134,30 @@
         }
       }
 
+      // 가장 큰 연결 덩어리(큐브 본체)만 남기고 좌측 상단 아크 등 떠 있는 잔여 조각 제거
+      const comp = new Int32Array(W * H); // 0: 미방문
+      let compId = 0, bestId = 0, bestCount = 0;
+      for (let i = 0; i < W * H; i++) {
+        if (out[i * 4 + 3] <= 20 || comp[i] !== 0) continue;
+        compId++;
+        let count = 0, ch = 0, ct = 0;
+        comp[i] = compId;
+        q[ct++] = i;
+        while (ch < ct) {
+          const p = q[ch++];
+          count++;
+          const x = p % W, y = (p - x) / W;
+          if (x > 0     && !comp[p - 1] && out[(p - 1) * 4 + 3] > 20) { comp[p - 1] = compId; q[ct++] = p - 1; }
+          if (x < W - 1 && !comp[p + 1] && out[(p + 1) * 4 + 3] > 20) { comp[p + 1] = compId; q[ct++] = p + 1; }
+          if (y > 0     && !comp[p - W] && out[(p - W) * 4 + 3] > 20) { comp[p - W] = compId; q[ct++] = p - W; }
+          if (y < H - 1 && !comp[p + W] && out[(p + W) * 4 + 3] > 20) { comp[p + W] = compId; q[ct++] = p + W; }
+        }
+        if (count > bestCount) { bestCount = count; bestId = compId; }
+      }
+      for (let i = 0; i < W * H; i++) {
+        if (comp[i] !== bestId) out[i * 4 + 3] = 0;
+      }
+
       imgData.data.set(out);
       sctx.putImageData(imgData, 0, 0);
 
