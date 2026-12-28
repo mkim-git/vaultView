@@ -1269,18 +1269,8 @@
     const entries = data ? Object.entries(data) : [];
     const count = entries.length;
 
-    // 헤더 버튼 및 개수 뱃지 업데이트 (모바일은 속성이 있을 때만 표시)
-    const showPropBtn = readOnly ? (hasNote && count > 0) : hasNote;
-    els.btnTogglePropDrawer.disabled = !showPropBtn;
-    els.btnTogglePropDrawer.classList.toggle('hidden', readOnly && !showPropBtn);
-    if (readOnly && !showPropBtn && state.propPanelOpen) {
+    if (readOnly && !(hasNote && count > 0) && state.propPanelOpen) {
       closePropDrawer();
-    }
-    if (hasNote && count > 0) {
-      els.propCountBadge.textContent = String(count);
-      els.propCountBadge.classList.remove('hidden');
-    } else {
-      els.propCountBadge.classList.add('hidden');
     }
     els.propPanelTitle.textContent = hasNote ? getNoteTitleFromPath(state.activePath) : '문서를 선택하세요';
 
@@ -3707,6 +3697,7 @@
 
     if (filtered.length === 0) {
       els.fileTree.innerHTML = `<div class="px-3 py-6 text-center text-xs text-gray-400 dark:text-obsidian-muted">${q ? '조건에 맞는 노트가 없습니다.' : '표시할 노트가 없습니다.'}</div>`;
+      updateToggleAllFoldersBtn();
       return;
     }
 
@@ -3770,6 +3761,20 @@
     renderNode(tree, '', 0);
     els.fileTree.innerHTML = '';
     els.fileTree.appendChild(fragment);
+    updateToggleAllFoldersBtn();
+  }
+
+  function updateToggleAllFoldersBtn() {
+    if (!els.btnToggleAllFolders) return;
+    const knownFolders = getAllKnownFolders();
+    const hasExpanded = knownFolders.some(f => state.expandedFolders.has(f));
+    const label = hasExpanded ? '모두 접기' : '모두 펼치기';
+    els.btnToggleAllFolders.title = label;
+    els.btnToggleAllFolders.setAttribute('aria-label', label);
+    // 하나라도 펼쳐져 있으면 모두 접기(chevrons-down-up), 모두 접혀 있으면 모두 펼치기(chevrons-up-down)
+    els.btnToggleAllFolders.innerHTML = hasExpanded
+      ? '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/></svg>'
+      : '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>';
   }
 
   function updateActiveFileTreeHighlight(prevPath = null) {
@@ -3822,7 +3827,6 @@
   function applyMobileReadOnlyState() {
     const readOnly = isReadOnlyMobile();
     els.markdownEditor.readOnly = readOnly;
-    els.btnTogglePropDrawer.title = readOnly ? '속성 보기' : '속성 패널 열기/닫기';
     els.frontmatterContainer.title = readOnly ? '클릭하여 속성 보기' : '클릭하여 속성 패널에서 편집';
     const fmActionLabel = els.frontmatterContainer.querySelector('[data-fm-action-label]');
     if (fmActionLabel) fmActionLabel.textContent = readOnly ? '보기 ›' : '편집 ›';
@@ -3848,6 +3852,7 @@
     if (isReadOnlyMobile() && state.viewMode !== 'preview') {
       state.viewMode = 'preview';
     }
+    if (els.btnFileMenu) els.btnFileMenu.disabled = !state.activePath;
     document.querySelectorAll('.view-mode-btn').forEach(btn => {
       const active = btn.dataset.mode === state.viewMode;
       btn.className = `view-mode-btn px-2 sm:px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap transition ${
@@ -4946,6 +4951,32 @@
     setTimeout(() => els.newNoteName.focus(), 50);
   }
 
+  function updateExplorerFolderDatalist() {
+    if (!state.explorerModalFolders.length) {
+      els.explorerFolderDatalist.innerHTML = '';
+      return;
+    }
+    const rawVal = els.explorerModalInput.value;
+    const useBackslash = rawVal.includes('\\') && !rawVal.includes('/');
+    const normalized = rawVal.replace(/\\/g, '/');
+    const depth = (normalized.match(/\//g) || []).length;
+
+    const levelFolders = new Set();
+    for (const f of state.explorerModalFolders) {
+      const parts = f.split('/');
+      if (parts.length <= depth) continue;
+      levelFolders.add(parts.slice(0, depth + 1).join('/'));
+    }
+
+    els.explorerFolderDatalist.innerHTML = [...levelFolders]
+      .sort((a, b) => koCollator.compare(a, b))
+      .map(f => {
+        const val = useBackslash ? f.replace(/\//g, '\\') : f;
+        return `<option value="${escapeHtml(val)}"></option>`;
+      })
+      .join('');
+  }
+
   function openExplorerModal({ title, desc = '', value = '', placeholder = '', hint = '', okText = '확인', showFolderPicker = false, excludeFolderPrefix = null, onConfirm }) {
     if (isReadOnlyMobile()) return;
     els.explorerModalTitle.textContent = title;
@@ -4964,9 +4995,7 @@
       });
       state.explorerModalFolders = folders;
       els.explorerModalInput.setAttribute('list', 'explorerFolderDatalist');
-      els.explorerFolderDatalist.innerHTML = folders
-        .map(f => `<option value="${escapeHtml(f)}"></option>`)
-        .join('');
+      updateExplorerFolderDatalist();
       const chip = (label, val) => `<button type="button" data-pick-folder="${escapeHtml(val)}" class="px-2 py-1 rounded-md text-[11px] bg-white dark:bg-obsidian-surface border border-gray-200 dark:border-obsidian-border hover:border-violet-500 hover:text-violet-600 dark:hover:text-violet-300 transition truncate max-w-full">${escapeHtml(label)}</button>`;
       els.explorerFolderList.innerHTML = [
         chip('/ (루트)', ''),
@@ -5339,6 +5368,27 @@
     });
   }
 
+  function revealFileInExplorer(path) {
+    if (!path) return;
+    if (state.searchQuery) {
+      els.searchInput.value = '';
+      state.searchQuery = '';
+      els.btnClearSearch.classList.add('hidden');
+    }
+    expandAncestors(getFolderFromPath(path));
+    renderFileTree();
+    if (window.innerWidth < 768) openDrawer();
+
+    const esc = (p) => (window.CSS && CSS.escape) ? CSS.escape(p) : p.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    requestAnimationFrame(() => {
+      const targetEl = els.fileTree.querySelector(`button[data-file-path="${esc(path)}"]`);
+      if (!targetEl) return;
+      targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      targetEl.classList.add('ring-2', 'ring-violet-500');
+      setTimeout(() => targetEl.classList.remove('ring-2', 'ring-violet-500'), 1400);
+    });
+  }
+
   function closeContextMenu() {
     els.contextMenu.classList.add('hidden');
     els.contextMenu.innerHTML = '';
@@ -5351,7 +5401,9 @@
   let currentContextMenu = null;
 
   function openContextMenu(clientX, clientY, type, targetPath, targetEl = null) {
-    if (state.mode === 'none' || isReadOnlyMobile()) return;
+    if (state.mode === 'none') return;
+    const readOnly = isReadOnlyMobile();
+    if (readOnly && type !== 'file') return;
     closeContextMenu();
     currentContextMenu = { type, targetPath };
     if (targetEl) {
@@ -5383,19 +5435,27 @@
         item('delete-folder', '🗑️', '삭제', true)
       ].join('');
     } else if (type === 'file') {
-      els.contextMenu.innerHTML = [
-        item('open-file', '📄', '열기'),
-        item('replace-file', '📤', '수정본 업로드 (덮어쓰기)'),
-        sep,
-        item('rename-file', '✏️', '이름 바꾸기'),
-        item('move-file', '📦', '파일 이동'),
-        item('duplicate-file', '📋', '복사본 생성'),
-        sep,
-        item('copy-path', '🔗', '경로 복사'),
-        item('copy-wikilink', '[[]]', '링크 복사'),
-        sep,
-        item('delete-file', '🗑️', '삭제', true)
-      ].join('');
+      els.contextMenu.innerHTML = readOnly
+        ? [
+            item('reveal-file', '🧭', '탐색기에서 파일 보기'),
+            sep,
+            item('copy-path', '🔗', '경로 복사'),
+            item('copy-wikilink', '[[]]', '링크 복사')
+          ].join('')
+        : [
+            item('open-file', '📄', '열기'),
+            item('reveal-file', '🧭', '탐색기에서 파일 보기'),
+            item('replace-file', '📤', '수정본 업로드 (덮어쓰기)'),
+            sep,
+            item('rename-file', '✏️', '이름 바꾸기'),
+            item('move-file', '📦', '파일 이동'),
+            item('duplicate-file', '📋', '복사본 생성'),
+            sep,
+            item('copy-path', '🔗', '경로 복사'),
+            item('copy-wikilink', '[[]]', '링크 복사'),
+            sep,
+            item('delete-file', '🗑️', '삭제', true)
+          ].join('');
     } else {
       els.contextMenu.innerHTML = [
         item('new-note', '📝', '새 노트'),
@@ -5554,6 +5614,7 @@
       case 'duplicate-folder': duplicateFolder(targetPath); break;
       case 'delete-folder': deleteFolder(targetPath); break;
       case 'open-file': openNote(targetPath); break;
+      case 'reveal-file': revealFileInExplorer(targetPath); break;
       case 'replace-file': triggerFileUpload('replace', targetPath); break;
       case 'rename-file': promptRenameFile(targetPath); break;
       case 'move-file': promptMoveFile(targetPath); break;
@@ -5680,7 +5741,16 @@
   els.btnOpenDrawer.addEventListener('click', openDrawer);
   els.btnCloseDrawer.addEventListener('click', closeDrawer);
   els.drawerBackdrop.addEventListener('click', closeDrawer);
-  els.btnTogglePropDrawer.addEventListener('click', () => state.propPanelOpen ? closePropDrawer() : openPropDrawer());
+  els.btnFileMenu.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!state.activePath) return;
+    if (!els.contextMenu.classList.contains('hidden')) {
+      closeContextMenu();
+      return;
+    }
+    const rect = els.btnFileMenu.getBoundingClientRect();
+    openContextMenu(rect.right - 190, rect.bottom + 6, 'file', state.activePath);
+  });
   els.btnClosePropDrawer.addEventListener('click', closePropDrawer);
   els.propDrawerBackdrop.addEventListener('click', closePropDrawer);
   els.frontmatterContainer.addEventListener('click', openPropDrawer);
@@ -6682,6 +6752,16 @@
   });
 
   els.btnIndexVault.addEventListener('click', () => indexAllNotes(true));
+  els.btnToggleAllFolders?.addEventListener('click', () => {
+    const knownFolders = getAllKnownFolders();
+    const hasExpanded = knownFolders.some(f => state.expandedFolders.has(f));
+    if (hasExpanded) {
+      state.expandedFolders.clear();
+    } else {
+      knownFolders.forEach(f => state.expandedFolders.add(f));
+    }
+    renderFileTree();
+  });
 
   // 검색
   let searchTimer = null;
@@ -6958,7 +7038,11 @@
   });
   window.addEventListener('resize', closeContextMenu);
   document.addEventListener('pointerdown', (e) => {
-    if (!els.contextMenu.classList.contains('hidden') && !e.target.closest('#contextMenu')) {
+    if (
+      !els.contextMenu.classList.contains('hidden') &&
+      !e.target.closest('#contextMenu') &&
+      !e.target.closest('#btnFileMenu')
+    ) {
       closeContextMenu();
     }
   });
@@ -6985,7 +7069,11 @@
     const btn = e.target.closest('button[data-pick-folder]');
     if (!btn) return;
     els.explorerModalInput.value = btn.dataset.pickFolder;
+    updateExplorerFolderDatalist();
     els.explorerModalInput.focus();
+  });
+  els.explorerModalInput.addEventListener('input', () => {
+    if (state.explorerModalFolders.length) updateExplorerFolderDatalist();
   });
   els.explorerModalInput.addEventListener('keydown', (e) => {
     if (e.key !== 'Tab' || !state.explorerModalFolders.length) return;
@@ -7037,6 +7125,7 @@
 
     els.explorerModalInput.value = useBackslash ? target.replace(/\//g, '\\') : target;
     els.explorerModalInput.setSelectionRange(els.explorerModalInput.value.length, els.explorerModalInput.value.length);
+    updateExplorerFolderDatalist();
   });
   els.explorerModalInput.addEventListener('keydown', (e) => {
     if (e.isComposing || e.keyCode === 229) return;
