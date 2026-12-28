@@ -432,6 +432,9 @@
   <!-- 토스트 알림 컨테이너 -->
   <div id="toastContainer" class="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-50 flex flex-col gap-2 max-w-[calc(100vw-2rem-env(safe-area-inset-left)-env(safe-area-inset-right))] sm:max-w-sm pointer-events-none"></div>
 
+  <!-- 파일 업로드 / 수정본 덮어쓰기용 숨김 input -->
+  <input id="fileUploadInput" type="file" multiple class="hidden" />
+
   <script src="./app.js" defer></script>
 </body>
 </html>

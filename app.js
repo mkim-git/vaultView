@@ -3743,6 +3743,12 @@
         const isBase = isBaseFile(filePath);
         const isOther = !filePath.toLowerCase().endsWith('.md') && !isBase;
         const title = isBase ? getBaseDisplayName(filePath) : getNoteTitleFromPath(filePath);
+        const pending = state.pendingChanges[filePath];
+        const pendingBadge = pending?.type === 'create'
+          ? '<span class="ml-auto shrink-0 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300" title="업로드/생성 대기 (저장 시 커밋)">추가</span>'
+          : pending?.type === 'update'
+            ? '<span class="ml-auto shrink-0 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300" title="수정/덮어쓰기 대기 (저장 시 커밋)">수정</span>'
+            : '';
         const btn = document.createElement('button');
         btn.dataset.filePath = filePath;
         if (canDragExplorer) btn.draggable = true;
@@ -3755,6 +3761,7 @@
         btn.innerHTML = `
           <span class="opacity-80 shrink-0">${isBase ? '📊' : isOther ? '📎' : '📄'}</span>
           <span class="truncate">${escapeHtml(title)}</span>
+          ${pendingBadge}
         `;
         fragment.appendChild(btn);
       }
@@ -5365,6 +5372,7 @@
         item('new-note', '📝', '새 노트'),
         item('new-folder', '📁', '새 폴더'),
         item('new-base', '📊', '새 베이스'),
+        item('upload-files', '📤', '파일 업로드'),
         sep,
         item('rename-folder', '✏️', '이름 바꾸기'),
         item('move-folder', '📦', '폴더 이동'),
@@ -5377,6 +5385,7 @@
     } else if (type === 'file') {
       els.contextMenu.innerHTML = [
         item('open-file', '📄', '열기'),
+        item('replace-file', '📤', '수정본 업로드 (덮어쓰기)'),
         sep,
         item('rename-file', '✏️', '이름 바꾸기'),
         item('move-file', '📦', '파일 이동'),
@@ -5392,6 +5401,7 @@
         item('new-note', '📝', '새 노트'),
         item('new-folder', '📁', '새 폴더'),
         item('new-base', '📊', '새 베이스'),
+        item('upload-files', '📤', '파일 업로드'),
         sep,
         item('expand-all', '⏬', '모두 펼치기'),
         item('collapse-all', '⏫', '모두 접기')
@@ -5408,6 +5418,127 @@
     els.contextMenu.style.top = `${top}px`;
   }
 
+  let pendingUploadTarget = null; // { mode: 'folder' | 'replace', targetPath: string }
+
+  function readFileAsBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = String(reader.result || '');
+        const commaIdx = result.indexOf(',');
+        resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+      };
+      reader.onerror = () => reject(new Error(`파일 읽기 실패: ${file.name}`));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function stageUploadedFile(targetPath, file) {
+    const isTextNote = targetPath.toLowerCase().endsWith('.md') || isBaseFile(targetPath);
+    const base64 = await readFileAsBase64(file);
+    const content = isTextNote ? base64ToUtf8(base64) : base64;
+    const isBase64 = !isTextNote;
+
+    const pending = state.pendingChanges[targetPath];
+    const remoteBlob = state.files.find(f => f.path === targetPath);
+    const exists = getAllFilePaths().includes(targetPath) || Boolean(remoteBlob);
+
+    if (pending?.type === 'create') {
+      state.pendingChanges[targetPath] = { type: 'create', content, sha: null, ...(isBase64 ? { isBase64: true } : {}) };
+    } else if (exists) {
+      const sha = pending?.sha ?? remoteBlob?.sha ?? null;
+      state.pendingChanges[targetPath] = { type: 'update', content, sha, ...(isBase64 ? { isBase64: true } : {}) };
+    } else {
+      state.pendingChanges[targetPath] = { type: 'create', content, sha: null, ...(isBase64 ? { isBase64: true } : {}) };
+    }
+
+    addFileToIndex(targetPath);
+    delete state.blobCache[targetPath];
+    if (isTextNote) {
+      const { data } = parseFrontmatter(content);
+      if (data) state.frontmatterCache[targetPath] = data;
+      else delete state.frontmatterCache[targetPath];
+      invalidateBacklinksCache();
+    }
+    if (state.activePath === targetPath && isTextNote) {
+      els.markdownEditor.value = content;
+      renderPreview();
+    }
+  }
+
+  function triggerFileUpload(mode, targetPath) {
+    if (state.mode === 'none' || isReadOnlyMobile()) return;
+    pendingUploadTarget = { mode, targetPath: targetPath || '' };
+    els.fileUploadInput.multiple = mode !== 'replace';
+    els.fileUploadInput.value = '';
+    els.fileUploadInput.click();
+  }
+
+  async function handleFileUploadInput(fileList) {
+    const target = pendingUploadTarget;
+    pendingUploadTarget = null;
+    const files = Array.from(fileList || []);
+    if (!target || files.length === 0) return;
+
+    const applyUploads = async (items) => {
+      try {
+        for (const { file, destPath } of items) {
+          await stageUploadedFile(destPath, file);
+        }
+        if (target.mode === 'folder' && target.targetPath) {
+          expandAncestors(target.targetPath);
+        }
+        refreshExplorerViews();
+        showToast(
+          items.length === 1
+            ? `업로드 대기: ${getBaseName(items[0].destPath)} (저장 시 커밋)`
+            : `${items.length}개 파일 업로드 대기 (저장 시 커밋)`,
+          'info'
+        );
+      } catch (err) {
+        showToast(`업로드 실패: ${err.message}`, 'error');
+      }
+    };
+
+    if (target.mode === 'replace') {
+      const selectedFile = files[0];
+      const expectedName = getBaseName(target.targetPath);
+      const item = [{ file: selectedFile, destPath: target.targetPath }];
+      if (selectedFile.name.normalize('NFC') !== expectedName.normalize('NFC')) {
+        openConfirm({
+          title: '파일명 불일치 확인',
+          message: `선택한 파일("${selectedFile.name}")의 이름이 대상 파일("${expectedName}")과 다릅니다. "${expectedName}" 파일에 덮어쓸까요?`,
+          okText: '덮어쓰기',
+          isDanger: true,
+          onConfirm: () => applyUploads(item)
+        });
+        return;
+      }
+      await applyUploads(item);
+      return;
+    }
+
+    const folder = target.targetPath.replace(/^\/+|\/+$/g, '');
+    const mapped = files.map(file => ({
+      file,
+      destPath: folder ? `${folder}/${file.name}` : file.name
+    }));
+    const existing = new Set(getAllFilePaths());
+    const overwriteTargets = mapped.filter(m => existing.has(m.destPath));
+
+    if (overwriteTargets.length > 0) {
+      openConfirm({
+        title: '파일 덮어쓰기',
+        message: `이미 존재하는 파일(${overwriteTargets.map(m => getBaseName(m.destPath)).join(', ')})이 있습니다. 덮어쓸까요?`,
+        okText: '덮어쓰기',
+        isDanger: true,
+        onConfirm: () => applyUploads(mapped)
+      });
+      return;
+    }
+    await applyUploads(mapped);
+  }
+
   function executeContextAction(action) {
     const ctx = currentContextMenu;
     closeContextMenu();
@@ -5417,11 +5548,13 @@
       case 'new-note': openNewNoteModal(targetPath); break;
       case 'new-folder': promptNewFolder(targetPath); break;
       case 'new-base': promptNewBase(targetPath); break;
+      case 'upload-files': triggerFileUpload('folder', targetPath); break;
       case 'rename-folder': promptRenameFolder(targetPath); break;
       case 'move-folder': promptMoveFolder(targetPath); break;
       case 'duplicate-folder': duplicateFolder(targetPath); break;
       case 'delete-folder': deleteFolder(targetPath); break;
       case 'open-file': openNote(targetPath); break;
+      case 'replace-file': triggerFileUpload('replace', targetPath); break;
       case 'rename-file': promptRenameFile(targetPath); break;
       case 'move-file': promptMoveFile(targetPath); break;
       case 'duplicate-file': duplicateFile(targetPath); break;
@@ -6832,6 +6965,10 @@
   els.contextMenu.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-ctx-action]');
     if (btn) executeContextAction(btn.dataset.ctxAction);
+  });
+  els.fileUploadInput.addEventListener('change', (e) => {
+    handleFileUploadInput(e.target.files);
+    e.target.value = '';
   });
 
   // 탐색기 공용 입력 / 이동 모달 이벤트
