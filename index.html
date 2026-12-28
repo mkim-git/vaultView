@@ -3020,7 +3020,7 @@
         return out;
       }
 
-      function formatBaseCellHtml(val, propKey, ctx) {
+      function formatBaseCellHtml(val, propKey, ctx, forceBadge = false) {
         if (propKey === 'file.name' || propKey === 'file.basename') {
           return `<span class="font-semibold text-violet-700 dark:text-violet-300 whitespace-nowrap">📄 ${escapeHtml(ctx.file.basename)}</span>`;
         }
@@ -3045,6 +3045,9 @@
         if (/^https?:\/\/\S+$/i.test(s.trim())) {
           const u = s.trim();
           return `<a href="${escapeHtml(u)}" target="_blank" rel="noopener noreferrer" class="underline text-violet-600 dark:text-violet-400 whitespace-nowrap max-w-[220px] truncate inline-block align-bottom">${escapeHtml(u)}</a>`;
+        }
+        if (forceBadge) {
+          return `<div class="flex flex-wrap gap-1"><span class="px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-700 dark:bg-violet-950/70 dark:text-violet-300 text-[10px] whitespace-nowrap">${formatBaseInlineText(s)}</span></div>`;
         }
         return `<span class="text-gray-700 dark:text-gray-300 whitespace-nowrap max-w-[240px] truncate inline-block align-bottom">${formatBaseInlineText(s)}</span>`;
       }
@@ -3272,6 +3275,13 @@
 
         const totalRows = rows.length;
         const displayRows = view.limit ? rows.slice(0, view.limit) : rows;
+        const arrayCols = new Set();
+        for (const col of cols) {
+          if (col === 'file.name' || col === 'file.basename' || col === 'file.folder') continue;
+          if (displayRows.some(r => Array.isArray(getBasePropValue(r.ctx, col)))) {
+            arrayCols.add(col);
+          }
+        }
 
         const uncachedCount = state.mode === 'github'
           ? state.mdFiles.filter(p => !state.noteCache[p] && !state.pendingChanges[p]?.content).length
@@ -3343,7 +3353,7 @@
                         if (isBaseValueEmpty(val)) return '';
                         return `<div class="flex items-start justify-between gap-2 text-[11px]">
                           <span class="text-gray-400 dark:text-obsidian-muted shrink-0">${escapeHtml(getBasePropLabel(f, baseConfig))}</span>
-                          <span class="min-w-0 text-right">${formatBaseCellHtml(val, f, r.ctx)}</span>
+                          <span class="min-w-0 text-right">${formatBaseCellHtml(val, f, r.ctx, arrayCols.has(f))}</span>
                         </div>`;
                       }).filter(Boolean).join('');
                       const hasCardBody = Boolean(titleHtml || fieldsHtml);
@@ -3404,7 +3414,7 @@
               if (isBaseValueEmpty(val)) return '';
               return `<div class="flex items-start justify-between gap-1.5 text-[10px]">
                 <span class="text-gray-400 dark:text-obsidian-muted shrink-0">${escapeHtml(getBasePropLabel(f, baseConfig))}</span>
-                <span class="min-w-0 text-right">${formatBaseCellHtml(val, f, r.ctx)}</span>
+                <span class="min-w-0 text-right">${formatBaseCellHtml(val, f, r.ctx, arrayCols.has(f))}</span>
               </div>`;
             }).filter(Boolean).join('');
             return `<div data-base-note-path="${escapeHtml(r.path)}" class="flex flex-col rounded-lg bg-white dark:bg-obsidian-surface border border-gray-200 dark:border-obsidian-border hover:border-violet-500 overflow-hidden cursor-pointer transition shadow-xs">
@@ -3465,7 +3475,7 @@
               const pendingDot = ((c === 'file.name' || c === 'file.basename') && state.pendingChanges[r.path])
                 ? '<span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 mr-1.5 align-middle" title="저장 대기 중"></span>'
                 : '';
-              return `<td class="cursor-pointer">${pendingDot}${formatBaseCellHtml(val, c, r.ctx)}</td>`;
+              return `<td class="cursor-pointer">${pendingDot}${formatBaseCellHtml(val, c, r.ctx, arrayCols.has(c))}</td>`;
             }
             if (typeof val === 'boolean') {
               return `<td data-base-bool-cell="1" class="text-center"><input type="checkbox" data-base-bool-path="${escapeHtml(r.path)}" data-base-bool-col="${escapeHtml(c)}" ${val ? 'checked' : ''} class="accent-violet-600 rounded cursor-pointer" /></td>`;
@@ -3476,7 +3486,7 @@
               const editVal = isArr ? val.join(', ') : String(val ?? '');
               return `<td class="min-w-[120px]"><input type="text" data-base-edit-input data-base-edit-path="${escapeHtml(r.path)}" data-base-edit-col="${escapeHtml(c)}" data-base-edit-type="${isArr ? 'list' : 'text'}" value="${escapeHtml(editVal)}" class="w-full min-w-[100px] px-1.5 py-0.5 text-xs rounded bg-white dark:bg-obsidian-bg border border-violet-500 focus:outline-none text-gray-900 dark:text-gray-100" /></td>`;
             }
-            return `<td data-base-edit-path="${escapeHtml(r.path)}" data-base-edit-col="${escapeHtml(c)}" title="클릭하여 편집" class="min-w-[64px] cursor-text hover:bg-violet-100/50 dark:hover:bg-violet-900/20 transition">${formatBaseCellHtml(val, c, r.ctx)}</td>`;
+            return `<td data-base-edit-path="${escapeHtml(r.path)}" data-base-edit-col="${escapeHtml(c)}" title="클릭하여 편집" class="min-w-[64px] cursor-text hover:bg-violet-100/50 dark:hover:bg-violet-900/20 transition">${formatBaseCellHtml(val, c, r.ctx, arrayCols.has(c))}</td>`;
           }).join('')}
         </tr>`;
 
