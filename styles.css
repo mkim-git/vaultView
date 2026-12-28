@@ -34,38 +34,39 @@ html, body {
 .md-preview > :first-child {
   margin-top: 0;
 }
+.md-preview :is(h1, h2, h3, h4, h5, h6) {
+  letter-spacing: 0em;
+  word-spacing: 0.08em;
+}
 .md-preview h1 {
-  font-size: 1.65em;
+  font-size: 1.45em;
   font-weight: 700;
   margin: 1.6em 0 0.65em;
   padding-bottom: 0.35em;
   border-bottom: 1px solid rgba(136, 136, 136, 0.24);
   line-height: 1.32;
-  letter-spacing: -0.025em;
 }
 .md-preview h2 {
-  font-size: 1.35em;
+  font-size: 1.22em;
   font-weight: 700;
   margin: 1.75em 0 0.5em;
   line-height: 1.36;
-  letter-spacing: -0.02em;
 }
 .md-preview h3 {
-  font-size: 1.12em;
+  font-size: 1.06em;
   font-weight: 600;
   margin: 1.35em 0 0.4em;
   line-height: 1.42;
-  letter-spacing: -0.015em;
 }
 .md-preview h4 {
-  font-size: 1.02em;
+  font-size: 0.98em;
   font-weight: 600;
   margin: 1.1em 0 0.35em;
   line-height: 1.45;
 }
 .md-preview h5,
 .md-preview h6 {
-  font-size: 0.95em;
+  font-size: 0.9em;
   font-weight: 600;
   margin: 0.95em 0 0.3em;
   line-height: 1.5;
@@ -219,7 +220,9 @@ html:not(.dark) .md-preview a:not(.wikilink) {
   color: inherit;
   font-weight: 500;
   text-decoration: none;
-  padding-bottom: 1px;
+  padding: 0 0.08em 1px;
+  letter-spacing: 0.01em;
+  word-spacing: 0.12em;
   border-bottom: 1px solid rgba(167, 139, 250, 0.65);
   cursor: pointer;
   transition: color 0.15s ease, background-color 0.15s ease, border-bottom-color 0.15s ease, opacity 0.15s ease;

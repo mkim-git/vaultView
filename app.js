@@ -304,6 +304,7 @@
   // ============================================================
   const STORAGE_KEY = 'qoovault_config_v1';
   const APP_SETTINGS_KEY = 'qoovault_settings_v1';
+  const LAST_SCREEN_KEY = 'qoovault_last_screen_v1';
   const DEFAULT_REPO = 'mkim-git/vaultData';
   const DEFAULT_TEMPLATE_FOLDER = '3. Resource/09. Templete';
   const mobileReadOnlyQuery = window.matchMedia('(max-width: 767px), (hover: none) and (pointer: coarse)');
@@ -520,8 +521,7 @@
       ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
       ...(options.headers || {})
     };
-    const res = await fetch(url, { ...options, headers });
-    return res;
+    return fetch(url, { ...options, headers });
   }
 
   async function testGitHubConnection(token, repo, branch) {
@@ -547,11 +547,14 @@
     return { fullName: repoData.full_name, isPrivate: repoData.private };
   }
 
-  async function loadVaultTree() {
+  async function loadVaultTree(options = {}) {
     if (state.mode !== 'github') return;
     const { repo, branch } = state.config;
     const scope = getVaultScope();
     await hydrateFromCache(scope);
+    if (options.restoreLast && !state.activePath) {
+      await restoreLastScreen();
+    }
     setSyncSpinning(true);
     try {
       const res = await githubFetch(`/repos/${repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`, { cache: 'no-store' });
@@ -571,6 +574,9 @@
       els.vaultSubtitle.textContent = `GitHub · ${repo.split('/')[1] || repo} · ${branch}`;
       renderFileTree();
       showToast(`볼트 동기화 완료 (노트 ${state.mdFiles.length}개)`, 'success');
+      if (options.restoreLast && !state.activePath) {
+        await restoreLastScreen();
+      }
       await indexAllNotes(false);
     } catch (err) {
       showToast(`동기화 오류: ${err.message}`, 'error');
@@ -595,7 +601,7 @@
 
   function getFileLookup() {
     if (state.fileLookup) return state.fileLookup;
-    const allFiles = [...state.mdFiles, ...state.baseFiles, ...state.otherFiles];
+    const allFiles = getAllFilePaths();
     const exactMap = new Map();
     const nameMap = new Map();
     const looseMap = new Map();
@@ -1216,6 +1222,46 @@
     }) || null;
   }
 
+  function collectAllVaultPropKeys() {
+    const keySet = new Set();
+    for (const path of state.mdFiles) {
+      if (state.pendingChanges[path]?.type === 'delete') continue;
+      const rec = getEffectiveNoteRecord(path);
+      if (!rec?.frontmatter) continue;
+      for (const k of Object.keys(rec.frontmatter)) keySet.add(k);
+    }
+    return [...keySet].sort((a, b) => koCollator.compare(a, b));
+  }
+
+  function collectVaultPropSuggestions(targetKey) {
+    const normTarget = normBasePropKey(targetKey);
+    if (!normTarget) return [];
+    const valSet = new Set();
+    for (const path of state.mdFiles) {
+      if (state.pendingChanges[path]?.type === 'delete') continue;
+      const rec = getEffectiveNoteRecord(path);
+      const fm = rec?.frontmatter;
+      if (!fm) continue;
+      const hitKey = Object.keys(fm).find(k => normBasePropKey(k) === normTarget);
+      if (!hitKey) continue;
+      const val = fm[hitKey];
+      if (Array.isArray(val)) {
+        val.forEach(item => {
+          const s = String(item ?? '').trim();
+          if (s) valSet.add(s);
+        });
+      } else if (typeof val !== 'boolean' && !isBaseValueEmpty(val)) {
+        valSet.add(String(val).trim());
+      }
+    }
+    return [...valSet].sort((a, b) => koCollator.compare(a, b));
+  }
+
+  function buildDatalistHtml(id, items) {
+    if (!items || items.length === 0) return '';
+    return `<datalist id="${escapeHtml(id)}">${items.map(v => `<option value="${escapeHtml(v)}"></option>`).join('')}</datalist>`;
+  }
+
   function renderFrontmatter(data) {
     const hasNote = Boolean(state.activePath && !isBaseFile(state.activePath));
     const readOnly = isReadOnlyMobile();
@@ -1270,7 +1316,9 @@
         </label>`;
       } else if (isEditing && canEdit) {
         const editText = isArr ? v.join(', ') : String(v ?? '');
-        valHtml = `<input type="text" data-fm-edit-input="${escapeHtml(k)}" data-fm-edit-type="${isArr ? 'list' : 'text'}" value="${escapeHtml(editText)}" placeholder="${isArr ? '쉼표(,)로 구분' : ''}" class="w-full px-2 py-0.5 text-xs rounded-md bg-gray-50 dark:bg-obsidian-bg border border-violet-500 focus:outline-none text-gray-900 dark:text-gray-100" />`;
+        const suggestVals = collectVaultPropSuggestions(k);
+        const listAttr = suggestVals.length ? ' list="gv-fm-edit-datalist"' : '';
+        valHtml = `<input type="text" data-fm-edit-input="${escapeHtml(k)}" data-fm-edit-type="${isArr ? 'list' : 'text'}" value="${escapeHtml(editText)}" placeholder="${isArr ? '쉼표(,)로 구분' : ''}"${listAttr} class="w-full px-2 py-0.5 text-xs rounded-md bg-gray-50 dark:bg-obsidian-bg border border-violet-500 focus:outline-none text-gray-900 dark:text-gray-100" />${buildDatalistHtml('gv-fm-edit-datalist', suggestVals)}`;
       } else if (isArr) {
         const chips = v.length > 0 ? v.map(tag =>
           `<span class="px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 dark:bg-violet-950/70 dark:text-violet-300 font-medium">${formatBaseInlineText(tag)}</span>`
@@ -1302,7 +1350,8 @@
     const addHtml = state.frontmatterAdding
       ? `<div class="space-y-2">
           <div class="flex gap-1.5">
-            <input type="text" data-fm-add-key placeholder="속성명" class="flex-1 min-w-0 px-2 py-1.5 text-xs rounded-md bg-white dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:outline-none focus:border-violet-500" />
+            <input type="text" data-fm-add-key list="gv-fm-add-key-datalist" placeholder="속성명" class="flex-1 min-w-0 px-2 py-1.5 text-xs rounded-md bg-white dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:outline-none focus:border-violet-500" />
+            ${buildDatalistHtml('gv-fm-add-key-datalist', collectAllVaultPropKeys())}
             <select data-fm-add-type class="px-1.5 py-1.5 text-xs rounded-md bg-white dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:outline-none focus:border-violet-500">
               <option value="text">텍스트</option>
               <option value="list">목록</option>
@@ -1310,7 +1359,8 @@
             </select>
           </div>
           <div class="flex items-center gap-1.5">
-            <input type="text" data-fm-add-val placeholder="값 (목록은 쉼표 구분)" class="flex-1 min-w-0 px-2 py-1.5 text-xs rounded-md bg-white dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:outline-none focus:border-violet-500" />
+            <input type="text" data-fm-add-val list="gv-fm-add-val-datalist" placeholder="값 (목록은 쉼표 구분)" class="flex-1 min-w-0 px-2 py-1.5 text-xs rounded-md bg-white dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:outline-none focus:border-violet-500" />
+            <datalist id="gv-fm-add-val-datalist"></datalist>
             <label data-fm-add-bool-wrap class="hidden flex-1 inline-flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300 cursor-pointer">
               <input type="checkbox" data-fm-add-bool class="accent-violet-600" />
               <span>true</span>
@@ -2386,14 +2436,7 @@
       if (displayRows.length === 0) {
         cardsBodyHtml = `<div class="py-8 text-center text-xs text-gray-400 dark:text-obsidian-muted">조건에 맞는 노트가 없습니다.</div>`;
       } else if (view.groupBy) {
-        const groupMap = new Map();
-        for (const row of displayRows) {
-          const rawVal = getBaseSortValue(row.ctx, view.groupBy.property);
-          const gKey = getBaseGroupKey(rawVal);
-          if (!groupMap.has(gKey)) groupMap.set(gKey, { key: gKey, rawVal: gKey === '(없음)' ? null : rawVal, items: [] });
-          groupMap.get(gKey).items.push(row);
-        }
-        const groups = sortBaseGroups([...groupMap.values()], view);
+        const groups = groupBaseRows(displayRows, view);
         cardsBodyHtml = `<div class="space-y-4">${groups.map(g => {
           const collapsed = viewState.collapsedGroups.has(g.key);
           const headerHtml = `<button type="button" data-base-group-toggle="${escapeHtml(g.key)}" class="w-full px-2.5 py-1.5 rounded-lg bg-gray-100/80 dark:bg-obsidian-sidebar/90 border border-gray-200 dark:border-obsidian-border flex items-center gap-1.5 text-left text-xs font-semibold text-gray-700 dark:text-gray-200 hover:border-violet-400 transition cursor-pointer select-none">
@@ -2440,7 +2483,9 @@
         if (isEditing) {
           const isArr = Array.isArray(val);
           const editVal = isArr ? val.join(', ') : String(val ?? '');
-          return `<td class="min-w-[120px]"><input type="text" data-base-edit-input data-base-edit-path="${escapeHtml(r.path)}" data-base-edit-col="${escapeHtml(c)}" data-base-edit-type="${isArr ? 'list' : 'text'}" value="${escapeHtml(editVal)}" class="w-full min-w-[100px] px-1.5 py-0.5 text-xs rounded bg-white dark:bg-obsidian-bg border border-violet-500 focus:outline-none text-gray-900 dark:text-gray-100" /></td>`;
+          const suggestVals = collectVaultPropSuggestions(c);
+          const listAttr = suggestVals.length ? ' list="gv-base-edit-datalist"' : '';
+          return `<td class="min-w-[120px]"><input type="text" data-base-edit-input data-base-edit-path="${escapeHtml(r.path)}" data-base-edit-col="${escapeHtml(c)}" data-base-edit-type="${isArr ? 'list' : 'text'}" value="${escapeHtml(editVal)}"${listAttr} class="w-full min-w-[100px] px-1.5 py-0.5 text-xs rounded bg-white dark:bg-obsidian-bg border border-violet-500 focus:outline-none text-gray-900 dark:text-gray-100" />${buildDatalistHtml('gv-base-edit-datalist', suggestVals)}</td>`;
         }
         return `<td data-base-edit-path="${escapeHtml(r.path)}" data-base-edit-col="${escapeHtml(c)}" title="클릭하여 편집" class="min-w-[64px] cursor-text hover:bg-violet-100/50 dark:hover:bg-violet-900/20 transition">${formatBaseCellHtml(val, c, r.ctx, arrayCols.has(c))}</td>`;
       }).join('')}
@@ -2450,14 +2495,7 @@
     if (displayRows.length === 0) {
       tbodyHtml = `<tr><td colspan="${cols.length}" class="px-4 py-8 text-center text-gray-400 dark:text-obsidian-muted">조건에 맞는 노트가 없습니다.</td></tr>`;
     } else if (view.groupBy) {
-      const groupMap = new Map();
-      for (const row of displayRows) {
-        const rawVal = getBaseSortValue(row.ctx, view.groupBy.property);
-        const gKey = getBaseGroupKey(rawVal);
-        if (!groupMap.has(gKey)) groupMap.set(gKey, { key: gKey, rawVal: gKey === '(없음)' ? null : rawVal, items: [] });
-        groupMap.get(gKey).items.push(row);
-      }
-      const groups = sortBaseGroups([...groupMap.values()], view);
+      const groups = groupBaseRows(displayRows, view);
       tbodyHtml = groups.map(g => {
         const collapsed = viewState.collapsedGroups.has(g.key);
         const headerRow = `<tr data-base-group-toggle="${escapeHtml(g.key)}" class="bg-gray-100/80 dark:bg-obsidian-sidebar/90 cursor-pointer select-none">
@@ -2558,7 +2596,7 @@
     if (!state.activePath || !isBaseFile(state.activePath)) return;
     const host = els.markdownPreview.querySelector('#basePreviewTableHost');
     if (!host) { renderPreview(); return; }
-    const { data: baseConfig } = parseBaseConfig(els.markdownEditor.value, state.activePath);
+    const { data: baseConfig } = parseBaseConfig(els.markdownEditor.value);
     const views = getNormalizedBaseViews(baseConfig);
     const viewState = getBaseViewState(state.activePath);
     const idx = Math.min(viewState.viewIndex, views.length - 1);
@@ -3240,7 +3278,7 @@
     if (!panel) return;
     const viewState = getBaseViewState(basePath);
     if (!viewState.guiDraft) return;
-    const { data: baseConfig } = parseBaseConfig(els.markdownEditor.value, basePath);
+    const { data: baseConfig } = parseBaseConfig(els.markdownEditor.value);
     panel.innerHTML = renderBaseSettingsPanelHtml(baseConfig, viewState.guiDraft, basePath);
   }
 
@@ -3249,7 +3287,7 @@
     if (!panel) return;
     const viewState = getBaseViewState(basePath);
     if (!viewState.guiDraft) return;
-    const { data: baseConfig } = parseBaseConfig(els.markdownEditor.value, basePath);
+    const { data: baseConfig } = parseBaseConfig(els.markdownEditor.value);
     const meta = collectFilteredBaseMeta(baseConfig, basePath, viewState.guiDraft);
     const countEl = panel.querySelector('[data-base-gui-match-count]');
     if (countEl) {
@@ -3647,7 +3685,7 @@
     const q = state.searchQuery.trim().toLowerCase();
     const isTagQuery = q.startsWith('#') && q.length > 1;
     const tagKeyword = isTagQuery ? q.slice(1) : '';
-    const explorerFiles = [...state.mdFiles, ...state.baseFiles, ...state.otherFiles].sort((a, b) => koCollator.compare(a, b));
+    const explorerFiles = getAllFilePaths().sort((a, b) => koCollator.compare(a, b));
     const filtered = explorerFiles.filter(path => {
       if (isHiddenExplorerFile(path)) return false;
       if (!q) return true;
@@ -3930,6 +3968,7 @@
           </div>`;
         }
         if (!options.fromHistory) pushNavHistory({ type: 'note', path });
+        saveLastScreen();
         updateDirtyState();
         applyViewMode();
         renderBacklinks();
@@ -3965,23 +4004,23 @@
       state.frontmatterAdding = false;
       state.baseEditingCell = null;
       state.kanbanDragState = null;
-      if (isBaseFile(path)) closePropDrawer();
+      if (isBase) closePropDrawer();
       els.markdownEditor.value = content;
       els.currentFileTitle.textContent = isBase ? getBaseDisplayName(path) : getNoteTitleFromPath(path);
       els.currentFilePath.textContent = path;
       els.btnDelete.disabled = false;
       const requestedSubpath = String(options.subpath || '').trim();
-      if (isBaseFile(path)) {
+      if (isBase) {
         const viewState = getBaseViewState(path);
-        if (options.fromHistory && Number.isInteger(options.viewIndex)) {
-          const { data: baseConfig } = parseBaseConfig(content, path);
+        if ((options.fromHistory || options.restore) && Number.isInteger(options.viewIndex)) {
+          const { data: baseConfig } = parseBaseConfig(content);
           const views = getNormalizedBaseViews(baseConfig);
           if (options.viewIndex >= 0 && options.viewIndex < views.length) {
             viewState.viewIndex = options.viewIndex;
             viewState.showYaml = false;
           }
         } else if (requestedSubpath) {
-          const { data: baseConfig } = parseBaseConfig(content, path);
+          const { data: baseConfig } = parseBaseConfig(content);
           const views = getNormalizedBaseViews(baseConfig);
           const targetIdx = findBaseViewIndex(views, requestedSubpath);
           if (targetIdx !== -1) {
@@ -3999,9 +4038,10 @@
           type: 'note',
           path,
           ...(requestedSubpath ? { subpath: requestedSubpath } : {}),
-          ...(isBaseFile(path) ? { viewIndex: getBaseViewState(path).viewIndex } : {})
+          ...(isBase ? { viewIndex: getBaseViewState(path).viewIndex } : {})
         });
       }
+      saveLastScreen();
       updateDirtyState();
       applyViewMode();
       els.previewPane.scrollTop = 0;
@@ -4353,11 +4393,9 @@
       return;
     }
     state.pendingChanges[path] = { type: 'create', content: template, sha: null };
-    if (!state.mdFiles.includes(path)) {
-      state.mdFiles.push(path);
-      state.mdFiles.sort((a, b) => koCollator.compare(a, b));
-      updateFileCountLabel();
-    }
+    state.mdFiles.push(path);
+    state.mdFiles.sort((a, b) => koCollator.compare(a, b));
+    updateFileCountLabel();
     invalidateFileLookup();
     if (finalFolder) expandAncestors(finalFolder);
     state.activePath = path;
@@ -4419,17 +4457,17 @@
     if (lower.endsWith('.md')) {
       if (!state.mdFiles.includes(path)) {
         state.mdFiles.push(path);
-        state.mdFiles.sort((a, b) => a.localeCompare(b, 'ko'));
+        state.mdFiles.sort((a, b) => koCollator.compare(a, b));
       }
     } else if (isBaseFile(path)) {
       if (!state.baseFiles.includes(path)) {
         state.baseFiles.push(path);
-        state.baseFiles.sort((a, b) => a.localeCompare(b, 'ko'));
+        state.baseFiles.sort((a, b) => koCollator.compare(a, b));
       }
     } else {
       if (!state.otherFiles.includes(path)) {
         state.otherFiles.push(path);
-        state.otherFiles.sort((a, b) => a.localeCompare(b, 'ko'));
+        state.otherFiles.sort((a, b) => koCollator.compare(a, b));
       }
       state.assetMap[getBaseName(path).toLowerCase()] = path;
       state.assetMap[path.toLowerCase()] = path;
@@ -4621,6 +4659,7 @@
       els.currentFilePath.textContent = '';
       els.btnDelete.disabled = true;
       renderFrontmatter(null);
+      saveLastScreen();
     }
   }
 
@@ -4885,6 +4924,7 @@
         ? getBaseDisplayName(newPath)
         : (newPath.toLowerCase().endsWith('.md') ? getNoteTitleFromPath(newPath) : getBaseName(newPath));
       els.currentFilePath.textContent = newPath;
+      saveLastScreen();
     }
   }
 
@@ -5436,6 +5476,46 @@
     localStorage.setItem(APP_SETTINGS_KEY, JSON.stringify(state.settings));
   }
 
+  function loadLastScreen() {
+    try {
+      const raw = localStorage.getItem(LAST_SCREEN_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function saveLastScreen() {
+    try {
+      if (!state.activePath) {
+        localStorage.removeItem(LAST_SCREEN_KEY);
+        return;
+      }
+      const payload = {
+        scope: getVaultScope(),
+        path: state.activePath
+      };
+      if (isBaseFile(state.activePath)) {
+        payload.viewIndex = getBaseViewState(state.activePath).viewIndex || 0;
+      }
+      localStorage.setItem(LAST_SCREEN_KEY, JSON.stringify(payload));
+    } catch {}
+  }
+
+  async function restoreLastScreen() {
+    const last = loadLastScreen();
+    if (!last || !last.path || last.scope !== getVaultScope()) return;
+    if (isHtmlFile(last.path)) return; // 팝업 차단 방지
+    const exists = state.mdFiles.includes(last.path)
+      || state.baseFiles.includes(last.path)
+      || state.otherFiles.includes(last.path);
+    if (!exists) return;
+    await openNote(last.path, false, {
+      restore: true,
+      ...(Number.isInteger(last.viewIndex) ? { viewIndex: last.viewIndex } : {})
+    });
+  }
+
   function applyTheme(theme) {
     const isDark = theme !== 'light';
     els.html.classList.toggle('dark', isDark);
@@ -5945,6 +6025,14 @@
       submitNewFrontmatterProp();
     }
   });
+  els.frontmatterAddBar.addEventListener('input', (e) => {
+    const keyInput = e.target.closest('input[data-fm-add-key]');
+    if (!keyInput) return;
+    const dl = els.frontmatterAddBar.querySelector('#gv-fm-add-val-datalist');
+    if (!dl) return;
+    const vals = collectVaultPropSuggestions(keyInput.value.trim());
+    dl.innerHTML = vals.map(v => `<option value="${escapeHtml(v)}"></option>`).join('');
+  });
   els.frontmatterAddBar.addEventListener('change', (e) => {
     const addType = e.target.closest('select[data-fm-add-type]');
     if (!addType) return;
@@ -6015,11 +6103,12 @@
         const curNav = state.navHistory[state.navIndex];
         if (curNav && curNav.type === 'note' && curNav.path === state.activePath) {
           curNav.viewIndex = nextIdx;
-          const { data: baseConfig } = parseBaseConfig(els.markdownEditor.value, state.activePath);
+          const { data: baseConfig } = parseBaseConfig(els.markdownEditor.value);
           const views = getNormalizedBaseViews(baseConfig);
           if (views[nextIdx]?.name) curNav.subpath = views[nextIdx].name;
           else delete curNav.subpath;
         }
+        saveLastScreen();
         renderPreview({ skipBacklinks: true });
         return;
       }
@@ -6059,7 +6148,7 @@
           syncBaseGuiBasicInputs(draft);
           const scope = qfAdd.dataset.baseFltScope;
           const key = scope === 'global' ? 'globalFilter' : 'viewFilter';
-          const { data: baseConfig } = parseBaseConfig(els.markdownEditor.value, state.activePath);
+          const { data: baseConfig } = parseBaseConfig(els.markdownEditor.value);
           const meta = collectFilteredBaseMeta(baseConfig, state.activePath, draft);
           const expr = buildQuickFilterExpr(draft.qf[scope], meta);
           if (!expr) {
@@ -6112,7 +6201,7 @@
         }
         if (e.target.closest('button[data-base-gorder-add-all]')) {
           syncBaseGuiBasicInputs(draft);
-          const { data: baseConfig } = parseBaseConfig(els.markdownEditor.value, state.activePath);
+          const { data: baseConfig } = parseBaseConfig(els.markdownEditor.value);
           const meta = collectFilteredBaseMeta(baseConfig, state.activePath, draft);
           for (const val of meta.groupValues) {
             if (!draft.groupOrder.some(x => normBaseGroupKey(x) === normBaseGroupKey(val))) {
@@ -6542,6 +6631,7 @@
     invalidateFileLookup();
     state.conflictInfo = null;
     resetNavHistory();
+    saveLastScreen();
     updateDirtyState();
     await loadVaultTree();
     applyViewMode();
@@ -6766,7 +6856,6 @@
     const rawVal = els.explorerModalInput.value;
     // 백슬래시(\) 입력도 슬래시(/) 기준으로 매칭, 완성 시에는 사용자가 쓰던 구분자 유지
     const useBackslash = rawVal.includes('\\') && !rawVal.includes('/');
-    const sep = useBackslash ? '\\' : '/';
     const normalized = rawVal.replace(/\\/g, '/');
     const lower = normalized.toLowerCase();
 
@@ -6845,7 +6934,7 @@
   if (saved && saved.repo) {
     state.config = { token: '', repo: '', branch: 'main', templateFolder: state.settings.templateFolder, ...saved };
     state.mode = 'github';
-    loadVaultTree();
+    loadVaultTree({ restoreLast: true });
     if (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
       syncServiceWorkerConfig().catch(() => {});
     }

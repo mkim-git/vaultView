@@ -91,6 +91,10 @@ self.addEventListener('fetch', (e) => {
   }
 });
 
+function getPreviewPath(reqUrl, scopeUrl) {
+  return decodeURIComponent(reqUrl.pathname.slice((scopeUrl.pathname + PREVIEW_PREFIX).length));
+}
+
 async function handlePreviewRead(reqUrl, scopeUrl) {
   const cfg = await loadGhConfig();
   if (!cfg?.token) {
@@ -100,9 +104,7 @@ async function handlePreviewRead(reqUrl, scopeUrl) {
     });
   }
 
-  const filePath = decodeURIComponent(
-    reqUrl.pathname.slice((scopeUrl.pathname + PREVIEW_PREFIX).length)
-  );
+  const filePath = getPreviewPath(reqUrl, scopeUrl);
   const apiUrl =
     `https://api.github.com/repos/${cfg.owner}/${cfg.repo}` +
     `/contents/${encodePath(filePath)}?ref=${encodeURIComponent(cfg.branch || 'main')}`;
@@ -143,9 +145,7 @@ async function handlePreviewSave(reqUrl, scopeUrl, request) {
     });
   }
 
-  const filePath = decodeURIComponent(
-    reqUrl.pathname.slice((scopeUrl.pathname + PREVIEW_PREFIX).length)
-  );
+  const filePath = getPreviewPath(reqUrl, scopeUrl);
   const apiUrl =
     `https://api.github.com/repos/${cfg.owner}/${cfg.repo}` +
     `/contents/${encodePath(filePath)}`;
