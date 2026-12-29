@@ -295,6 +295,16 @@ html:not(.dark) .md-preview a.wikilink-missing:hover {
   animation: slideInToast 0.22s ease-out forwards;
 }
 
+/* 속성이 있을 때만 속성 박스와 본문 사이에 백링크와 동일한 구분선 표시 */
+#frontmatterContainer:not(.hidden) + #markdownPreview {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid #e5e7eb;
+}
+html.dark #frontmatterContainer:not(.hidden) + #markdownPreview {
+  border-top-color: #333333;
+}
+
 /* 모바일/터치 기기: 읽기 전용 모드 (편집 UI 숨김 및 공간 확보) */
 @media (max-width: 767px), (hover: none) and (pointer: coarse) {
   .edit-only,
@@ -323,6 +333,10 @@ html:not(.dark) .md-preview a.wikilink-missing:hover {
   }
   #backlinksContainer {
     margin-top: 2rem;
+    padding-top: 1rem;
+  }
+  #frontmatterContainer:not(.hidden) + #markdownPreview {
+    margin-top: 1rem;
     padding-top: 1rem;
   }
 }
