@@ -39,7 +39,7 @@ html, body {
   word-spacing: 0.08em;
 }
 .md-preview h1 {
-  font-size: 1.45em;
+  font-size: 1.56em;
   font-weight: 700;
   margin: 1.6em 0 0.65em;
   padding-bottom: 0.35em;
@@ -47,26 +47,26 @@ html, body {
   line-height: 1.32;
 }
 .md-preview h2 {
-  font-size: 1.22em;
+  font-size: 1.31em;
   font-weight: 700;
   margin: 1.75em 0 0.5em;
   line-height: 1.36;
 }
 .md-preview h3 {
-  font-size: 1.06em;
+  font-size: 1.14em;
   font-weight: 600;
   margin: 1.35em 0 0.4em;
   line-height: 1.42;
 }
 .md-preview h4 {
-  font-size: 0.98em;
+  font-size: 1.05em;
   font-weight: 600;
   margin: 1.1em 0 0.35em;
   line-height: 1.45;
 }
 .md-preview h5,
 .md-preview h6 {
-  font-size: 0.9em;
+  font-size: 0.97em;
   font-weight: 600;
   margin: 0.95em 0 0.3em;
   line-height: 1.5;
