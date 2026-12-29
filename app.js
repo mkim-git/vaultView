@@ -3868,7 +3868,8 @@
     const count = Object.keys(state.pendingChanges).length;
     const hasChanges = count > 0;
     state.isDirty = hasChanges;
-    els.dirtyDot.classList.toggle('hidden', !hasChanges);
+    const isActiveDirty = Boolean(state.activePath && state.pendingChanges[state.activePath]);
+    els.dirtyDot.classList.toggle('hidden', !isActiveDirty);
     els.btnSave.disabled = !hasChanges;
     const labelEl = els.btnSave.querySelector('span');
     if (labelEl) labelEl.textContent = hasChanges ? `저장 (${count})` : '저장';
@@ -5855,6 +5856,7 @@
       pushNavHistory({ type: 'home' });
     }
     saveLastScreen();
+    updateDirtyState();
     applyViewMode();
     updateActiveFileTreeHighlight(prevPath);
     closeDrawer();

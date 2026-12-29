@@ -25,7 +25,7 @@ html, body {
 
 /* 마크다운 프리뷰 스타일 */
 .md-preview {
-  font-size: clamp(0.875rem, 0.84rem + 0.1vw, 0.9375rem); /* 모바일 14px ~ 데스크톱 15px */
+  font-size: clamp(0.8125rem, 0.78rem + 0.1vw, 0.875rem); /* 모바일 13px ~ 데스크톱 14px */
   line-height: 1.68;
   letter-spacing: -0.01em;
   word-break: keep-all;
