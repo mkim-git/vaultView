@@ -1330,10 +1330,10 @@
       els.frontmatterContainer.classList.remove('hidden');
       els.frontmatterSummary.innerHTML = entries.map(([k, v]) => {
         const valText = Array.isArray(v) ? v.join(', ') : (v === true ? 'true' : v === false ? 'false' : String(v ?? ''));
-        return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-gray-100 dark:bg-obsidian-bg text-gray-700 dark:text-gray-300 shrink-0">
-          <span class="text-gray-400 dark:text-obsidian-muted">${escapeHtml(k)}:</span>
-          <span class="max-w-[120px] truncate">${escapeHtml(valText || '—')}</span>
-        </span>`;
+        return `<div class="flex items-start gap-1.5 px-1.5 py-0.5 rounded bg-gray-100 dark:bg-obsidian-bg text-gray-700 dark:text-gray-300 min-w-0">
+          <span class="text-gray-400 dark:text-obsidian-muted shrink-0">${escapeHtml(k)}:</span>
+          <span class="min-w-0 break-words">${escapeHtml(valText || '—')}</span>
+        </div>`;
       }).join('');
     }
 

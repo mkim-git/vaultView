@@ -309,7 +309,7 @@
           <div id="previewInner" class="max-w-3xl xl:max-w-4xl mx-auto">
             <!-- Frontmatter 읽기 전용 1줄 요약 (좌측 삼선: 접기/펼치기, 우측 버튼: 속성 패널 오픈) -->
             <div id="frontmatterContainer"
-              class="hidden w-full mb-4 px-3 py-1.5 rounded-lg border border-gray-200 dark:border-obsidian-border bg-white/80 dark:bg-obsidian-surface/80 flex items-center gap-2 text-[11px] text-left overflow-hidden">
+              class="hidden w-full mb-4 px-3 py-1.5 rounded-lg border border-gray-200 dark:border-obsidian-border bg-white/80 dark:bg-obsidian-surface/80 flex items-start gap-2 text-[11px] text-left overflow-hidden">
               <button id="btnToggleFrontmatter" type="button"
                 class="p-0.5 -ml-0.5 rounded text-violet-500 hover:bg-violet-50 dark:hover:bg-violet-950/40 transition shrink-0 cursor-pointer"
                 title="속성창 접기" aria-label="속성창 접기" aria-expanded="true">
@@ -320,7 +320,7 @@
               <span id="frontmatterCollapsedLabel"
                 class="hidden flex-1 text-gray-400 dark:text-obsidian-muted select-none">속성</span>
               <div id="frontmatterSummary"
-                class="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto whitespace-nowrap"></div>
+                class="flex-1 min-w-0 flex flex-col gap-1"></div>
               <button id="btnOpenPropDrawer" type="button" data-fm-action-label
                 class="text-[10px] text-violet-600 dark:text-violet-400 hover:underline shrink-0 cursor-pointer"
                 title="클릭하여 속성 패널에서 편집">편집 ›</button>
