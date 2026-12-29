@@ -100,10 +100,10 @@ html, body {
   vertical-align: middle;
 }
 .md-preview blockquote {
-  border-left: 3px solid #8b5cf6;
+  border-left: 3px solid rgba(148, 163, 184, 0.65);
   padding: 0.55em 1em;
   margin: 1em 0;
-  background: rgba(139, 92, 246, 0.08);
+  background: rgba(148, 163, 184, 0.08);
   border-radius: 0 0.5rem 0.5rem 0;
   opacity: 0.94;
 }
