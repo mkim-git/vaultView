@@ -360,6 +360,7 @@
     viewMode: (isReadOnlyMobile() || window.innerWidth < 1024) ? 'preview' : 'split',
     searchQuery: '',
     propPanelOpen: false,
+    frontmatterCollapsed: false,
     confirmCallback: null,
     explorerModalCallback: null,
     contextMenuTargetEl: null,
@@ -1296,6 +1297,18 @@
   function buildDatalistHtml(id, items) {
     if (!items || items.length === 0) return '';
     return `<datalist id="${escapeHtml(id)}">${items.map(v => `<option value="${escapeHtml(v)}"></option>`).join('')}</datalist>`;
+  }
+
+  function applyFrontmatterCollapse() {
+    const collapsed = Boolean(state.frontmatterCollapsed);
+    els.frontmatterSummary?.classList.toggle('hidden', collapsed);
+    els.frontmatterCollapsedLabel?.classList.toggle('hidden', !collapsed);
+    if (els.btnToggleFrontmatter) {
+      const label = collapsed ? '속성창 펼치기' : '속성창 접기';
+      els.btnToggleFrontmatter.title = label;
+      els.btnToggleFrontmatter.setAttribute('aria-label', label);
+      els.btnToggleFrontmatter.setAttribute('aria-expanded', String(!collapsed));
+    }
   }
 
   function renderFrontmatter(data) {
@@ -3864,7 +3877,9 @@
   function applyMobileReadOnlyState() {
     const readOnly = isReadOnlyMobile();
     els.markdownEditor.readOnly = readOnly;
-    els.frontmatterContainer.title = readOnly ? '클릭하여 속성 보기' : '클릭하여 속성 패널에서 편집';
+    if (els.btnOpenPropDrawer) {
+      els.btnOpenPropDrawer.title = readOnly ? '클릭하여 속성 보기' : '클릭하여 속성 패널에서 편집';
+    }
     const fmActionLabel = els.frontmatterContainer.querySelector('[data-fm-action-label]');
     if (fmActionLabel) fmActionLabel.textContent = readOnly ? '보기 ›' : '편집 ›';
     if (readOnly) {
@@ -5863,7 +5878,11 @@
   });
   els.btnClosePropDrawer.addEventListener('click', closePropDrawer);
   els.propDrawerBackdrop.addEventListener('click', closePropDrawer);
-  els.frontmatterContainer.addEventListener('click', openPropDrawer);
+  els.btnToggleFrontmatter.addEventListener('click', () => {
+    state.frontmatterCollapsed = !state.frontmatterCollapsed;
+    applyFrontmatterCollapse();
+  });
+  els.btnOpenPropDrawer.addEventListener('click', openPropDrawer);
 
   // 뒤로가기 / 앞으로가기 버튼 및 브라우저 히스토리 연동
   els.btnNavBack.addEventListener('click', () => navigateHistory(-1));
