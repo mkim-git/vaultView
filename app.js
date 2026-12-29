@@ -3947,26 +3947,32 @@
     return reg;
   }
 
-  async function openHtmlInNewWindow(filePath) {
+  function closeHtmlPreview() {
+    setModalOpen(els.htmlPreviewModal, false);
+    if (els.htmlPreviewFrame) els.htmlPreviewFrame.src = 'about:blank';
+  }
+
+  async function openHtmlPreview(filePath) {
     if (!('serviceWorker' in navigator)) {
       showToast('이 브라우저는 Service Worker를 지원하지 않습니다.', 'error');
       return;
     }
     if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-      showToast('HTML 새 창 실행은 https:// 환경에서만 동작합니다.', 'warning');
+      showToast('HTML 미리보기는 https:// 환경에서만 동작합니다.', 'warning');
       return;
     }
-    // 팝업 차단 방지를 위해 클릭 직후 동기적으로 빈 창을 먼저 생성
-    const win = window.open('about:blank', '_blank');
     try {
       const reg = await syncServiceWorkerConfig();
       if (!reg) throw new Error('GitHub 연동 정보가 없습니다.');
       const previewUrl = `${reg.scope}__preview__/${encodeGitHubPath(filePath)}`;
-      if (win) win.location.href = previewUrl;
-      else window.open(previewUrl, '_blank');
+      els.htmlPreviewTitle.textContent = getBaseName(filePath);
+      els.htmlPreviewPath.textContent = filePath;
+      if (els.btnOpenHtmlExternal) els.btnOpenHtmlExternal.href = previewUrl;
+      els.htmlPreviewFrame.src = previewUrl;
+      setModalOpen(els.htmlPreviewModal, true);
       closeDrawer();
     } catch (err) {
-      win?.close();
+      closeHtmlPreview();
       showToast(`HTML 열기 실패: ${err.message}`, 'error');
     }
   }
@@ -3979,7 +3985,7 @@
       const isMd = path.toLowerCase().endsWith('.md');
       const isBase = isBaseFile(path);
       if (isHtmlFile(path)) {
-        openHtmlInNewWindow(path);
+        openHtmlPreview(path);
         return;
       }
       if (!isMd && !isBase) {
@@ -6086,6 +6092,10 @@
     applyEditorAutocomplete(Number(btn.dataset.acIndex));
   });
   window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && els.htmlPreviewModal && !els.htmlPreviewModal.classList.contains('hidden')) {
+      closeHtmlPreview();
+      return;
+    }
     if (e.key === 'Escape' && !els.contextMenu.classList.contains('hidden')) {
       closeContextMenu();
       return;
@@ -6848,6 +6858,12 @@
     const cb = state.confirmCallback;
     closeConfirm();
     if (cb) cb();
+  });
+
+  // HTML 미리보기 모달
+  els.btnCloseHtmlPreview?.addEventListener('click', closeHtmlPreview);
+  els.htmlPreviewModal?.addEventListener('click', (e) => {
+    if (e.target === els.htmlPreviewModal) closeHtmlPreview();
   });
 
   // 탐색기 빈 영역 우클릭 & 컨텍스트 메뉴 제어
