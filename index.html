@@ -1,8 +1,10 @@
 <!DOCTYPE html>
 <html lang="ko" class="dark">
+
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#111111" id="metaThemeColor" />
   <link rel="manifest" href="./manifest.json" />
@@ -42,12 +44,16 @@
   <!-- Google Fonts & Marked.js -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+KR:wght@400;500;600;700&display=swap"
+    rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 
   <link rel="stylesheet" href="./styles.css" />
 </head>
-<body class="h-screen h-[100dvh] overflow-hidden bg-gray-50 text-gray-900 dark:bg-obsidian-bg dark:text-obsidian-text font-sans antialiased transition-colors duration-200">
+
+<body
+  class="h-screen h-[100dvh] overflow-hidden bg-gray-50 text-gray-900 dark:bg-obsidian-bg dark:text-obsidian-text font-sans antialiased transition-colors duration-200">
 
   <!-- 앱 전체 레이아웃 -->
   <div class="flex h-full w-full relative overflow-hidden">
@@ -59,33 +65,41 @@
     <div id="propDrawerBackdrop" class="fixed inset-0 bg-black/40 z-30 hidden backdrop-blur-[1px]"></div>
 
     <!-- 사이드바 (파일 탐색기) -->
-    <aside id="sidebar" class="fixed md:static inset-y-0 left-0 z-40 w-72 max-w-[85vw] md:w-60 lg:w-64 xl:w-72 2xl:w-80 flex flex-col bg-white dark:bg-obsidian-sidebar border-r border-gray-200 dark:border-obsidian-border transform -translate-x-full md:translate-x-0 transition-transform duration-250 ease-in-out shrink-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
+    <aside id="sidebar"
+      class="fixed md:static inset-y-0 left-0 z-40 w-72 max-w-[85vw] md:w-60 lg:w-64 xl:w-72 2xl:w-80 flex flex-col bg-white dark:bg-obsidian-sidebar border-r border-gray-200 dark:border-obsidian-border transform -translate-x-full md:translate-x-0 transition-transform duration-250 ease-in-out shrink-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
 
       <!-- 사이드바 헤더 -->
-      <div class="h-14 px-3.5 flex items-center justify-between border-b border-gray-200 dark:border-obsidian-border shrink-0">
+      <div
+        class="h-14 px-3.5 flex items-center justify-between border-b border-gray-200 dark:border-obsidian-border shrink-0">
         <div class="flex items-center gap-2 min-w-0">
-          <img src="./icons/logo-header.png" alt="QooVault" class="w-7 h-7 rounded-lg object-cover shrink-0 drop-shadow" />
+          <img src="./icons/logo-header.png" alt="QooVault"
+            class="w-7 h-7 rounded-lg object-cover shrink-0 drop-shadow" />
           <div class="truncate">
             <div class="text-sm font-bold leading-tight truncate" id="vaultTitle">QooVault</div>
-            <div class="text-[11px] text-gray-500 dark:text-obsidian-muted leading-tight truncate" id="vaultSubtitle">연결 필요</div>
+            <div class="text-[11px] text-gray-500 dark:text-obsidian-muted leading-tight truncate" id="vaultSubtitle">연결
+              필요</div>
           </div>
         </div>
         <div class="flex items-center gap-1">
-          <button id="btnSync" title="GitHub 동기화" class="p-1.5 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 dark:text-obsidian-muted dark:hover:text-white dark:hover:bg-obsidian-surface transition">
+          <button id="btnSync" title="GitHub 동기화"
+            class="p-1.5 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 dark:text-obsidian-muted dark:hover:text-white dark:hover:bg-obsidian-surface transition">
             <svg id="syncIcon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M21 3v5h-5" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M21 3v5h-5" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
           </button>
-          <button id="btnOpenSettings" title="GitHub 연동 설정" class="p-1.5 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 dark:text-obsidian-muted dark:hover:text-white dark:hover:bg-obsidian-surface transition">
+          <button id="btnOpenSettings" title="GitHub 연동 설정"
+            class="p-1.5 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 dark:text-obsidian-muted dark:hover:text-white dark:hover:bg-obsidian-surface transition">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="3"/>
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+              <circle cx="12" cy="12" r="3" />
+              <path
+                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
             </svg>
           </button>
-          <button id="btnCloseDrawer" title="닫기" class="md:hidden p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-obsidian-surface">
+          <button id="btnCloseDrawer" title="닫기"
+            class="md:hidden p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-obsidian-surface">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M18 6L6 18M6 6l12 12" stroke-linecap="round"/>
+              <path d="M18 6L6 18M6 6l12 12" stroke-linecap="round" />
             </svg>
           </button>
         </div>
@@ -94,20 +108,26 @@
       <!-- 검색 -->
       <div class="p-2.5 space-y-2 border-b border-gray-200 dark:border-obsidian-border shrink-0">
         <div class="relative">
-          <svg class="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35" stroke-linecap="round"/>
+          <svg class="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" viewBox="0 0 24 24"
+            fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8" />
+            <path d="M21 21l-4.35-4.35" stroke-linecap="round" />
           </svg>
-          <input id="searchInput" type="text" placeholder="제목, 본문, #태그, 속성 검색..." class="w-full pl-8 pr-7 py-1.5 text-base sm:text-xs rounded-lg bg-gray-100 dark:bg-obsidian-surface border border-transparent focus:border-violet-500 focus:outline-none transition" />
-          <button id="btnClearSearch" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-white text-xs">✕</button>
+          <input id="searchInput" type="text" placeholder="제목, 본문, #태그, 속성 검색..."
+            class="w-full pl-8 pr-7 py-1.5 text-base sm:text-xs rounded-lg bg-gray-100 dark:bg-obsidian-surface border border-transparent focus:border-violet-500 focus:outline-none transition" />
+          <button id="btnClearSearch"
+            class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-white text-xs">✕</button>
         </div>
-        <div id="indexStatusRow" class="flex items-center justify-between text-[11px] text-gray-500 dark:text-obsidian-muted px-0.5">
-          <div class="flex items-center gap-2">
-            <span id="indexStatusText">캐시 0/0</span>
-            <button id="btnIndexVault" class="text-violet-600 dark:text-violet-400 hover:underline disabled:opacity-40">전체 인덱싱</button>
-          </div>
-          <button id="btnToggleAllFolders" type="button" title="모두 접기" aria-label="모두 접기" class="p-1 rounded-md text-gray-500 hover:text-gray-900 hover:bg-gray-100 dark:text-obsidian-muted dark:hover:text-white dark:hover:bg-obsidian-surface transition">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/>
+        <div id="indexStatusRow"
+          class="flex items-center justify-between text-[11px] text-gray-500 dark:text-obsidian-muted px-0.5">
+          <button id="btnIndexVault"
+            class="inline-flex items-center h-6 leading-none translate-y-[1px] text-amber-600 dark:text-amber-400 hover:underline disabled:opacity-40 transition">전체 인덱싱</button>
+          <button id="btnToggleAllFolders" type="button" title="모두 접기" aria-label="모두 접기"
+            class="inline-flex items-center justify-center p-1 rounded-md text-gray-500 hover:text-gray-900 hover:bg-gray-100 dark:text-obsidian-muted dark:hover:text-white dark:hover:bg-obsidian-surface transition">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="m7 20 5-5 5 5" />
+              <path d="m7 4 5 5 5-5" />
             </svg>
           </button>
         </div>
@@ -119,9 +139,11 @@
       </div>
 
       <!-- 사이드바 하단 상태 -->
-      <div class="px-3 py-2 border-t border-gray-200 dark:border-obsidian-border flex items-center justify-between text-[11px] text-gray-500 dark:text-obsidian-muted shrink-0">
+      <div
+        class="px-3 py-2 border-t border-gray-200 dark:border-obsidian-border flex items-center justify-between text-[11px] text-gray-500 dark:text-obsidian-muted shrink-0">
         <span id="noteCountLabel">노트 0개</span>
-        <button id="btnThemeToggle" class="flex items-center gap-1 px-2 py-1 rounded-md hover:bg-gray-100 dark:hover:bg-obsidian-surface transition">
+        <button id="btnThemeToggle"
+          class="flex items-center gap-1 px-2 py-1 rounded-md hover:bg-gray-100 dark:hover:bg-obsidian-surface transition">
           <span id="themeIcon">🌙</span>
           <span id="themeLabel">다크</span>
         </button>
@@ -132,118 +154,161 @@
     <main class="flex-1 flex flex-col min-w-0 h-full">
 
       <!-- 상단 툴바 -->
-      <header class="pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] md:pl-0 pr-[env(safe-area-inset-right)] bg-white dark:bg-obsidian-sidebar border-b border-gray-200 dark:border-obsidian-border shrink-0">
-        <div class="header-inner min-h-[3.5rem] px-2 sm:px-3 py-1.5 sm:py-0 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-1 gap-y-1.5 sm:gap-2">
-        <div class="header-left flex items-center gap-1 sm:gap-2 min-w-0 w-full sm:w-auto sm:flex-1">
-          <!-- 모바일 햄버거 메뉴 -->
-          <button id="btnOpenDrawer" class="md:hidden p-2 rounded-lg text-gray-600 hover:bg-gray-100 dark:text-obsidian-text dark:hover:bg-obsidian-surface shrink-0" title="파일 목록">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M3 6h18M3 12h18M3 18h18" stroke-linecap="round"/>
-            </svg>
-          </button>
-
-          <!-- 뒤로가기 / 앞으로가기 -->
-          <div class="flex items-center gap-0.5 shrink-0">
-            <button id="btnNavBack" disabled class="p-1.5 rounded-lg text-gray-600 hover:bg-gray-100 dark:text-obsidian-text dark:hover:bg-obsidian-surface disabled:opacity-30 disabled:cursor-not-allowed transition" title="뒤로 가기 (Alt+←)">
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M15 18l-6-6 6-6" stroke-linecap="round" stroke-linejoin="round"/>
+      <header
+        class="pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] md:pl-0 pr-[env(safe-area-inset-right)] bg-white dark:bg-obsidian-sidebar border-b border-gray-200 dark:border-obsidian-border shrink-0">
+        <div
+          class="header-inner min-h-[3.5rem] px-2 sm:px-3 py-1.5 sm:py-0 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-1 gap-y-1.5 sm:gap-2">
+          <div class="header-left flex items-center gap-1 sm:gap-2 min-w-0 w-full sm:w-auto sm:flex-1">
+            <!-- 모바일 햄버거 메뉴 -->
+            <button id="btnOpenDrawer"
+              class="md:hidden p-2 rounded-lg text-gray-600 hover:bg-gray-100 dark:text-obsidian-text dark:hover:bg-obsidian-surface shrink-0"
+              title="파일 목록">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M3 6h18M3 12h18M3 18h18" stroke-linecap="round" />
               </svg>
             </button>
-            <button id="btnNavForward" disabled class="p-1.5 rounded-lg text-gray-600 hover:bg-gray-100 dark:text-obsidian-text dark:hover:bg-obsidian-surface disabled:opacity-30 disabled:cursor-not-allowed transition" title="앞으로 가기 (Alt+→)">
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M9 18l6-6-6-6" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-            </button>
-          </div>
 
-          <!-- 현재 문서 제목 / 경로 -->
-          <div class="flex items-center gap-2 min-w-0">
-            <span id="dirtyDot" class="edit-only hidden w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0" title="저장되지 않은 변경사항이 있습니다"></span>
-            <div class="min-w-0">
-              <h1 id="currentFileTitle" class="text-sm font-semibold truncate">문서를 선택하세요</h1>
-              <p id="currentFilePath" class="hidden sm:block text-[11px] text-gray-500 dark:text-obsidian-muted truncate"></p>
+            <!-- 뒤로가기 / 앞으로가기 -->
+            <div class="flex items-center gap-0.5 shrink-0">
+              <button id="btnNavBack" disabled
+                class="p-1.5 rounded-lg text-gray-600 hover:bg-gray-100 dark:text-obsidian-text dark:hover:bg-obsidian-surface disabled:opacity-30 disabled:cursor-not-allowed transition"
+                title="뒤로 가기 (Alt+←)">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M15 18l-6-6 6-6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+              <button id="btnNavForward" disabled
+                class="p-1.5 rounded-lg text-gray-600 hover:bg-gray-100 dark:text-obsidian-text dark:hover:bg-obsidian-surface disabled:opacity-30 disabled:cursor-not-allowed transition"
+                title="앞으로 가기 (Alt+→)">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M9 18l6-6-6-6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+            </div>
+
+            <!-- 현재 문서 제목 / 경로 -->
+            <div class="flex items-center gap-2 min-w-0">
+              <span id="dirtyDot" class="edit-only hidden w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"
+                title="저장되지 않은 변경사항이 있습니다"></span>
+              <div class="min-w-0">
+                <h1 id="currentFileTitle" class="text-sm font-semibold truncate">문서를 선택하세요</h1>
+                <p id="currentFilePath"
+                  class="hidden sm:block text-[11px] text-gray-500 dark:text-obsidian-muted truncate"></p>
+              </div>
             </div>
           </div>
-        </div>
 
-        <!-- 뷰 모드 & 액션 버튼 -->
-        <div class="header-right flex items-center justify-between sm:justify-end gap-1 sm:gap-1.5 w-full sm:w-auto shrink-0">
-          <!-- 뷰 모드 전환 -->
-          <div class="edit-only flex items-center bg-gray-100 dark:bg-obsidian-surface p-0.5 rounded-lg border border-gray-200 dark:border-obsidian-border">
-            <button data-mode="edit" class="view-mode-btn px-2 sm:px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap transition">편집</button>
-            <button data-mode="split" class="view-mode-btn hidden lg:inline-flex px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap transition">분할</button>
-            <button data-mode="preview" class="view-mode-btn px-2 sm:px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap transition">미리보기</button>
+          <!-- 뷰 모드 & 액션 버튼 -->
+          <div
+            class="header-right flex items-center justify-between sm:justify-end gap-1 sm:gap-1.5 w-full sm:w-auto shrink-0">
+            <!-- 뷰 모드 전환 -->
+            <div
+              class="edit-only flex items-center bg-gray-100 dark:bg-obsidian-surface p-0.5 rounded-lg border border-gray-200 dark:border-obsidian-border">
+              <button data-mode="edit"
+                class="view-mode-btn px-2 sm:px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap transition">편집</button>
+              <button data-mode="split"
+                class="view-mode-btn hidden lg:inline-flex px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap transition">분할</button>
+              <button data-mode="preview"
+                class="view-mode-btn px-2 sm:px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap transition">미리보기</button>
+            </div>
+
+            <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+              <!-- 저장(Commit) 버튼 -->
+              <button id="btnSave" disabled
+                class="edit-only flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-lg bg-violet-600 hover:bg-violet-700 disabled:opacity-40 disabled:cursor-not-allowed text-white transition shadow-sm"
+                title="저장 (Ctrl/Cmd + S)">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" stroke-linejoin="round" />
+                  <path d="M17 21v-8H7v8M7 3v5h8" stroke-linejoin="round" />
+                </svg>
+                <span>저장</span>
+              </button>
+
+              <!-- 현재 파일 메뉴 버튼 -->
+              <button id="btnFileMenu" disabled
+                class="relative p-1.5 rounded-lg text-gray-500 hover:text-violet-600 hover:bg-violet-50 dark:text-obsidian-muted dark:hover:text-violet-300 dark:hover:bg-violet-950/40 disabled:opacity-35 disabled:cursor-not-allowed transition"
+                title="파일 메뉴">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="5" r="1.5" fill="currentColor" stroke="none" />
+                  <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+                  <circle cx="12" cy="19" r="1.5" fill="currentColor" stroke="none" />
+                </svg>
+              </button>
+            </div>
           </div>
-
-          <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
-          <!-- 저장(Commit) 버튼 -->
-          <button id="btnSave" disabled class="edit-only flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-lg bg-violet-600 hover:bg-violet-700 disabled:opacity-40 disabled:cursor-not-allowed text-white transition shadow-sm" title="저장 (Ctrl/Cmd + S)">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" stroke-linejoin="round"/>
-              <path d="M17 21v-8H7v8M7 3v5h8" stroke-linejoin="round"/>
-            </svg>
-            <span>저장</span>
-          </button>
-
-          <!-- 현재 파일 메뉴 버튼 -->
-          <button id="btnFileMenu" disabled class="relative p-1.5 rounded-lg text-gray-500 hover:text-violet-600 hover:bg-violet-50 dark:text-obsidian-muted dark:hover:text-violet-300 dark:hover:bg-violet-950/40 disabled:opacity-35 disabled:cursor-not-allowed transition" title="파일 메뉴">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="5" r="1.5" fill="currentColor" stroke="none"/>
-              <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/>
-              <circle cx="12" cy="19" r="1.5" fill="currentColor" stroke="none"/>
-            </svg>
-          </button>
-          </div>
-        </div>
         </div>
       </header>
 
       <!-- 409 충돌 안내 배너 -->
-      <div id="conflictBanner" class="edit-only hidden py-2.5 pl-[max(1rem,env(safe-area-inset-left))] md:pl-4 pr-[max(1rem,env(safe-area-inset-right))] bg-amber-50 dark:bg-amber-950/60 border-b border-amber-300 dark:border-amber-700 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200 shrink-0">
+      <div id="conflictBanner"
+        class="edit-only hidden py-2.5 pl-[max(1rem,env(safe-area-inset-left))] md:pl-4 pr-[max(1rem,env(safe-area-inset-right))] bg-amber-50 dark:bg-amber-950/60 border-b border-amber-300 dark:border-amber-700 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200 shrink-0">
         <div class="flex items-center gap-2">
           <span>⚠️</span>
           <span>원격 저장소의 파일이 변경되어 저장 충돌(409)이 발생했습니다. 덮어쓰기를 방지하기 위해 최신 내용을 먼저 확인해 주세요.</span>
         </div>
         <div class="flex items-center gap-2">
-          <button id="btnOpenConflictModal" class="px-2.5 py-1 rounded-md bg-violet-600 hover:bg-violet-700 text-white font-medium transition">비교 및 해결</button>
-          <button id="btnReloadLatest" class="px-2.5 py-1 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-medium transition">최신 내용 불러오기</button>
-          <button id="btnDismissConflict" class="px-2 py-1 rounded-md hover:bg-amber-200/50 dark:hover:bg-amber-900/50 transition">닫기</button>
+          <button id="btnOpenConflictModal"
+            class="px-2.5 py-1 rounded-md bg-violet-600 hover:bg-violet-700 text-white font-medium transition">비교 및
+            해결</button>
+          <button id="btnReloadLatest"
+            class="px-2.5 py-1 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-medium transition">최신 내용
+            불러오기</button>
+          <button id="btnDismissConflict"
+            class="px-2 py-1 rounded-md hover:bg-amber-200/50 dark:hover:bg-amber-900/50 transition">닫기</button>
         </div>
       </div>
 
       <!-- 에디터 / 미리보기 작업 공간 -->
-      <div id="workspace" class="flex-1 flex min-h-0 overflow-hidden bg-gray-50 dark:bg-obsidian-bg pl-[env(safe-area-inset-left)] md:pl-0 pr-[env(safe-area-inset-right)]">
+      <div id="workspace"
+        class="flex-1 flex min-h-0 overflow-hidden bg-gray-50 dark:bg-obsidian-bg pl-[env(safe-area-inset-left)] md:pl-0 pr-[env(safe-area-inset-right)]">
 
         <!-- 빈 상태 안내 -->
-        <div id="emptyState" class="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 pb-[max(1rem,env(safe-area-inset-bottom))] flex text-center text-gray-500 dark:text-obsidian-muted">
+        <div id="emptyState"
+          class="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 pb-[max(1rem,env(safe-area-inset-bottom))] flex text-center text-gray-500 dark:text-obsidian-muted">
           <div class="m-auto flex flex-col items-center">
-          <img src="./icons/logo-main.png" alt="QooVault" class="w-16 h-16 rounded-2xl object-cover mb-4 drop-shadow" />
-          <h2 id="emptyStateTitle" class="text-lg font-semibold text-gray-800 dark:text-gray-200 mb-1">QooVault에 오신 것을 환영합니다</h2>
-          <p id="emptyStateDesc" class="text-sm max-w-md mb-5 leading-relaxed">로컬 파일 없이 GitHub 저장소와 직접 연동하여 PC와 모바일 어디서나 마크다운 노트를 관리하세요.</p>
-          <div id="emptyStateGuestActions" class="flex flex-wrap items-center justify-center gap-2.5">
-            <button id="btnEmptySettings" class="px-4 py-2 text-sm font-medium rounded-xl bg-violet-600 hover:bg-violet-700 text-white transition shadow-sm">GitHub 연결 설정</button>
-          </div>
-          <div id="emptyStateConnectedActions" class="hidden flex-wrap items-center justify-center gap-2.5">
-            <button id="btnEmptyNewNote" class="edit-only px-4 py-2 text-sm font-medium rounded-xl bg-violet-600 hover:bg-violet-700 text-white transition shadow-sm">새 노트 만들기</button>
-            <button id="btnEmptyOpenDrawer" class="md:hidden px-4 py-2 text-sm font-medium rounded-xl bg-white dark:bg-obsidian-surface border border-gray-300 dark:border-obsidian-border hover:border-violet-500 transition">파일 목록 열기</button>
-          </div>
+            <img src="./icons/logo-main.png" alt="QooVault"
+              class="w-16 h-16 rounded-2xl object-cover mb-4 drop-shadow" />
+            <h2 id="emptyStateTitle" class="text-lg font-semibold text-gray-800 dark:text-gray-200 mb-1">QooVault에 오신 것을
+              환영합니다</h2>
+            <p id="emptyStateDesc" class="text-sm max-w-md mb-5 leading-relaxed">로컬 파일 없이 GitHub 저장소와 직접 연동하여 PC와 모바일
+              어디서나 마크다운 노트를 관리하세요.</p>
+            <div id="emptyStateGuestActions" class="flex flex-wrap items-center justify-center gap-2.5">
+              <button id="btnEmptySettings"
+                class="px-4 py-2 text-sm font-medium rounded-xl bg-violet-600 hover:bg-violet-700 text-white transition shadow-sm">GitHub
+                연결 설정</button>
+            </div>
+            <div id="emptyStateConnectedActions" class="hidden flex-wrap items-center justify-center gap-2.5">
+              <button id="btnEmptyNewNote"
+                class="edit-only px-4 py-2 text-sm font-medium rounded-xl bg-violet-600 hover:bg-violet-700 text-white transition shadow-sm">새
+                노트 만들기</button>
+              <button id="btnEmptyOpenDrawer"
+                class="md:hidden px-4 py-2 text-sm font-medium rounded-xl bg-white dark:bg-obsidian-surface border border-gray-300 dark:border-obsidian-border hover:border-violet-500 transition">파일
+                목록 열기</button>
+            </div>
           </div>
         </div>
 
         <!-- 에디터 패널 -->
-        <section id="editorPane" class="edit-only hidden flex-1 flex flex-col min-w-0 h-full pb-[env(safe-area-inset-bottom)] border-r border-gray-200 dark:border-obsidian-border bg-white dark:bg-obsidian-bg">
-          <textarea id="markdownEditor" spellcheck="false" placeholder="여기에 마크다운을 입력하세요..." class="flex-1 w-full p-4 sm:p-5 md:p-7 lg:p-6 xl:p-8 2xl:p-10 bg-transparent text-base sm:text-[13px] leading-[1.6] font-mono focus:outline-none text-gray-900 dark:text-obsidian-text"></textarea>
+        <section id="editorPane"
+          class="edit-only hidden flex-1 flex flex-col min-w-0 h-full pb-[env(safe-area-inset-bottom)] border-r border-gray-200 dark:border-obsidian-border bg-white dark:bg-obsidian-bg">
+          <textarea id="markdownEditor" spellcheck="false" placeholder="여기에 마크다운을 입력하세요..."
+            class="flex-1 w-full p-4 sm:p-5 md:p-7 lg:p-6 xl:p-8 2xl:p-10 bg-transparent text-base sm:text-[13px] leading-[1.6] font-mono focus:outline-none text-gray-900 dark:text-obsidian-text"></textarea>
         </section>
 
         <!-- 미리보기 패널 -->
-        <section id="previewPane" class="hidden flex-1 overflow-y-auto min-w-0 h-full px-4 py-5 sm:px-6 md:px-8 md:py-7 lg:px-6 lg:py-7 xl:px-10 xl:py-9 2xl:px-12 2xl:py-10 bg-gray-50 dark:bg-obsidian-bg pb-[max(2rem,env(safe-area-inset-bottom))]">
+        <section id="previewPane"
+          class="hidden flex-1 overflow-y-auto min-w-0 h-full px-4 py-5 sm:px-6 md:px-8 md:py-7 lg:px-6 lg:py-7 xl:px-10 xl:py-9 2xl:px-12 2xl:py-10 bg-gray-50 dark:bg-obsidian-bg pb-[max(2rem,env(safe-area-inset-bottom))]">
           <div id="previewInner" class="max-w-3xl xl:max-w-4xl mx-auto">
             <!-- Frontmatter 읽기 전용 1줄 요약 (클릭 시 우측 속성 패널 오픈) -->
-            <button id="frontmatterContainer" type="button" class="hidden w-full mb-4 px-3 py-1.5 rounded-lg border border-gray-200 dark:border-obsidian-border bg-white/80 dark:bg-obsidian-surface/80 hover:border-violet-400 transition flex items-center gap-2 text-[11px] text-left overflow-hidden" title="클릭하여 속성 패널에서 편집">
-              <svg class="w-3.5 h-3.5 text-violet-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M4 6h16M4 12h16M4 18h10" stroke-linecap="round"/>
+            <button id="frontmatterContainer" type="button"
+              class="hidden w-full mb-4 px-3 py-1.5 rounded-lg border border-gray-200 dark:border-obsidian-border bg-white/80 dark:bg-obsidian-surface/80 hover:border-violet-400 transition flex items-center gap-2 text-[11px] text-left overflow-hidden"
+              title="클릭하여 속성 패널에서 편집">
+              <svg class="w-3.5 h-3.5 text-violet-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2">
+                <path d="M4 6h16M4 12h16M4 18h10" stroke-linecap="round" />
               </svg>
-              <div id="frontmatterSummary" class="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto whitespace-nowrap"></div>
+              <div id="frontmatterSummary"
+                class="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto whitespace-nowrap"></div>
               <span data-fm-action-label class="text-[10px] text-violet-600 dark:text-violet-400 shrink-0">편집 ›</span>
             </button>
 
@@ -254,7 +319,8 @@
             <section id="backlinksContainer" class="mt-12 pt-5 border-t border-gray-200 dark:border-obsidian-border">
               <h3 class="text-xs font-semibold text-gray-500 dark:text-obsidian-muted mb-2.5 flex items-center gap-1.5">
                 <span>🔗 백링크 (Backlinks)</span>
-                <span id="backlinksCount" class="px-1.5 py-0.5 rounded-full bg-gray-200 dark:bg-obsidian-surface text-[10px]">0</span>
+                <span id="backlinksCount"
+                  class="px-1.5 py-0.5 rounded-full bg-gray-200 dark:bg-obsidian-surface text-[10px]">0</span>
               </h3>
               <div id="backlinksList" class="space-y-1.5 text-xs"></div>
             </section>
@@ -264,16 +330,20 @@
     </main>
 
     <!-- 우측 속성(Properties) 슬라이드 패널 -->
-    <aside id="propertiesPanel" class="fixed inset-y-0 right-0 z-40 w-96 sm:w-[28rem] lg:w-[32rem] max-w-[92vw] flex flex-col bg-white dark:bg-obsidian-sidebar border-l border-gray-200 dark:border-obsidian-border shadow-2xl transform translate-x-full transition-transform duration-250 ease-in-out pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pr-[env(safe-area-inset-right)]">
+    <aside id="propertiesPanel"
+      class="fixed inset-y-0 right-0 z-40 w-96 sm:w-[28rem] lg:w-[32rem] max-w-[92vw] flex flex-col bg-white dark:bg-obsidian-sidebar border-l border-gray-200 dark:border-obsidian-border shadow-2xl transform translate-x-full transition-transform duration-250 ease-in-out pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pr-[env(safe-area-inset-right)]">
       <!-- 상단: 노트 제목 + 닫기 -->
-      <div class="h-14 px-4 flex items-center justify-between border-b border-gray-200 dark:border-obsidian-border shrink-0">
+      <div
+        class="h-14 px-4 flex items-center justify-between border-b border-gray-200 dark:border-obsidian-border shrink-0">
         <div class="min-w-0">
           <div class="text-xs font-bold text-gray-800 dark:text-gray-100 truncate">속성 (Properties)</div>
           <div id="propPanelTitle" class="text-[11px] text-gray-500 dark:text-obsidian-muted truncate">문서를 선택하세요</div>
         </div>
-        <button id="btnClosePropDrawer" type="button" class="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-obsidian-surface transition" title="닫기 (ESC)">
+        <button id="btnClosePropDrawer" type="button"
+          class="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-obsidian-surface transition"
+          title="닫기 (ESC)">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M18 6L6 18M6 6l12 12" stroke-linecap="round"/>
+            <path d="M18 6L6 18M6 6l12 12" stroke-linecap="round" />
           </svg>
         </button>
       </div>
@@ -282,160 +352,235 @@
         <!-- JS 렌더링 -->
       </div>
       <!-- 하단: + 속성 추가 폼 -->
-      <div id="frontmatterAddBar" class="p-3 border-t border-gray-200 dark:border-obsidian-border bg-gray-50/70 dark:bg-obsidian-bg/40 shrink-0">
+      <div id="frontmatterAddBar"
+        class="p-3 border-t border-gray-200 dark:border-obsidian-border bg-gray-50/70 dark:bg-obsidian-bg/40 shrink-0">
         <!-- JS 렌더링 -->
       </div>
     </aside>
   </div>
 
   <!-- GitHub 연동 설정 모달 -->
-  <div id="settingsModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto">
-    <div class="w-full max-w-md max-h-[90vh] max-h-[90dvh] flex flex-col rounded-2xl bg-white dark:bg-obsidian-surface border border-gray-200 dark:border-obsidian-border shadow-2xl overflow-hidden">
-      <div class="px-5 py-4 border-b border-gray-200 dark:border-obsidian-border flex items-center justify-between shrink-0">
+  <div id="settingsModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto">
+    <div
+      class="w-full max-w-md max-h-[90vh] max-h-[90dvh] flex flex-col rounded-2xl bg-white dark:bg-obsidian-surface border border-gray-200 dark:border-obsidian-border shadow-2xl overflow-hidden">
+      <div
+        class="px-5 py-4 border-b border-gray-200 dark:border-obsidian-border flex items-center justify-between shrink-0">
         <h3 class="text-base font-bold">GitHub 저장소 연동 설정</h3>
-        <button id="btnCloseSettings" class="p-1 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-white/10">✕</button>
+        <button id="btnCloseSettings"
+          class="p-1 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-white/10">✕</button>
       </div>
       <div class="p-5 space-y-4 text-sm flex-1 min-h-0 overflow-y-auto">
         <div>
-          <label class="block text-xs font-semibold mb-1 text-gray-600 dark:text-gray-300">GitHub Personal Access Token (PAT)</label>
-          <input id="inputToken" type="password" placeholder="github_pat_..." class="w-full px-3 py-2 rounded-lg bg-gray-100 dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:border-violet-500 focus:outline-none text-xs font-mono" />
-          <p class="mt-1 text-[11px] text-gray-500 dark:text-obsidian-muted">토큰은 현재 브라우저의 <code>localStorage</code>에만 저장되며 외부로 전송되지 않습니다. (권한: <code>Contents: Read & Write</code>)</p>
+          <label class="block text-xs font-semibold mb-1 text-gray-600 dark:text-gray-300">GitHub Personal Access Token
+            (PAT)</label>
+          <input id="inputToken" type="password" placeholder="github_pat_..."
+            class="w-full px-3 py-2 rounded-lg bg-gray-100 dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:border-violet-500 focus:outline-none text-xs font-mono" />
+          <p class="mt-1 text-[11px] text-gray-500 dark:text-obsidian-muted">토큰은 현재 브라우저의 <code>localStorage</code>에만
+            저장되며 외부로 전송되지 않습니다. (권한: <code>Contents: Read & Write</code>)</p>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <div class="sm:col-span-2">
             <label class="block text-xs font-semibold mb-1 text-gray-600 dark:text-gray-300">저장소 (owner/repo)</label>
-            <input id="inputRepo" type="text" value="mkim-git/vaultData" placeholder="mkim-git/vaultData" class="w-full px-3 py-2 rounded-lg bg-gray-100 dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:border-violet-500 focus:outline-none text-xs font-mono" />
+            <input id="inputRepo" type="text" value="mkim-git/vaultData" placeholder="mkim-git/vaultData"
+              class="w-full px-3 py-2 rounded-lg bg-gray-100 dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:border-violet-500 focus:outline-none text-xs font-mono" />
           </div>
           <div>
             <label class="block text-xs font-semibold mb-1 text-gray-600 dark:text-gray-300">브랜치</label>
-            <input id="inputBranch" type="text" value="main" placeholder="main" class="w-full px-3 py-2 rounded-lg bg-gray-100 dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:border-violet-500 focus:outline-none text-xs font-mono" />
+            <input id="inputBranch" type="text" value="main" placeholder="main"
+              class="w-full px-3 py-2 rounded-lg bg-gray-100 dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:border-violet-500 focus:outline-none text-xs font-mono" />
           </div>
         </div>
         <div>
           <label class="block text-xs font-semibold mb-1 text-gray-600 dark:text-gray-300">템플릿 폴더 경로 (선택)</label>
-          <input id="inputTemplateFolder" type="text" value="3. Resource/09. Templete" placeholder="예: 3. Resource/09. Templete" class="w-full px-3 py-2 rounded-lg bg-gray-100 dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:border-violet-500 focus:outline-none text-xs font-mono" />
-          <p class="mt-1 text-[11px] text-gray-500 dark:text-obsidian-muted">지정한 폴더(하위 폴더 포함)의 <code>.md</code> 노트가 새 노트 템플릿 목록에 표시됩니다. 비워두면 이름에 <code>template</code>/<code>템플릿</code>이 포함된 폴더를 자동 탐색합니다.</p>
+          <input id="inputTemplateFolder" type="text" value="3. Resource/09. Templete"
+            placeholder="예: 3. Resource/09. Templete"
+            class="w-full px-3 py-2 rounded-lg bg-gray-100 dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:border-violet-500 focus:outline-none text-xs font-mono" />
+          <p class="mt-1 text-[11px] text-gray-500 dark:text-obsidian-muted">지정한 폴더(하위 폴더 포함)의 <code>.md</code> 노트가 새 노트
+            템플릿 목록에 표시됩니다. 비워두면 이름에 <code>template</code>/<code>템플릿</code>이 포함된 폴더를 자동 탐색합니다.</p>
         </div>
         <div id="testResultBox" class="hidden p-2.5 rounded-lg text-xs"></div>
       </div>
-      <div class="px-5 py-3.5 bg-gray-50 dark:bg-obsidian-sidebar border-t border-gray-200 dark:border-obsidian-border flex flex-wrap items-center justify-end gap-2 shrink-0">
-          <button id="btnTestConn" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-gray-200 dark:bg-white/10 hover:bg-gray-300 dark:hover:bg-white/20 transition">연결 테스트</button>
-          <button id="btnSaveSettings" class="px-4 py-1.5 text-xs font-medium rounded-lg bg-violet-600 hover:bg-violet-700 text-white transition">저장 및 연결</button>
+      <div
+        class="px-5 py-3.5 bg-gray-50 dark:bg-obsidian-sidebar border-t border-gray-200 dark:border-obsidian-border flex flex-wrap items-center justify-end gap-2 shrink-0">
+        <button id="btnTestConn"
+          class="px-3 py-1.5 text-xs font-medium rounded-lg bg-gray-200 dark:bg-white/10 hover:bg-gray-300 dark:hover:bg-white/20 transition">연결
+          테스트</button>
+        <button id="btnSaveSettings"
+          class="px-4 py-1.5 text-xs font-medium rounded-lg bg-violet-600 hover:bg-violet-700 text-white transition">저장
+          및 연결</button>
       </div>
     </div>
   </div>
 
   <!-- 새 노트 생성 모달 -->
-  <div id="newNoteModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto">
-    <div class="w-full max-w-sm max-h-[90vh] max-h-[90dvh] flex flex-col rounded-2xl bg-white dark:bg-obsidian-surface border border-gray-200 dark:border-obsidian-border shadow-2xl overflow-hidden">
-      <div class="px-5 py-3.5 border-b border-gray-200 dark:border-obsidian-border flex items-center justify-between shrink-0">
+  <div id="newNoteModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto">
+    <div
+      class="w-full max-w-sm max-h-[90vh] max-h-[90dvh] flex flex-col rounded-2xl bg-white dark:bg-obsidian-surface border border-gray-200 dark:border-obsidian-border shadow-2xl overflow-hidden">
+      <div
+        class="px-5 py-3.5 border-b border-gray-200 dark:border-obsidian-border flex items-center justify-between shrink-0">
         <h3 class="text-sm font-bold">새 노트 만들기</h3>
-        <button id="btnCloseNewNote" class="p-1 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-white/10">✕</button>
+        <button id="btnCloseNewNote"
+          class="p-1 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-white/10">✕</button>
       </div>
       <div class="p-5 space-y-3 text-sm flex-1 min-h-0 overflow-y-auto">
         <div>
           <label class="block text-xs font-semibold mb-1 text-gray-600 dark:text-gray-300">폴더 경로 (선택)</label>
-          <input id="newNoteFolder" type="text" placeholder="예: 1_Projects 또는 비워두면 루트" class="w-full px-3 py-2 rounded-lg bg-gray-100 dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:border-violet-500 focus:outline-none text-xs" />
+          <input id="newNoteFolder" type="text" placeholder="예: 1_Projects 또는 비워두면 루트"
+            class="w-full px-3 py-2 rounded-lg bg-gray-100 dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:border-violet-500 focus:outline-none text-xs" />
         </div>
         <div>
           <label class="block text-xs font-semibold mb-1 text-gray-600 dark:text-gray-300">노트 이름</label>
-          <input id="newNoteName" type="text" placeholder="예: 새로운 아이디어" class="w-full px-3 py-2 rounded-lg bg-gray-100 dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:border-violet-500 focus:outline-none text-xs" />
+          <input id="newNoteName" type="text" placeholder="예: 새로운 아이디어"
+            class="w-full px-3 py-2 rounded-lg bg-gray-100 dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:border-violet-500 focus:outline-none text-xs" />
           <p class="mt-1 text-[11px] text-gray-500 dark:text-obsidian-muted"><code>.md</code> 확장자는 자동으로 추가됩니다.</p>
         </div>
         <div>
           <label class="block text-xs font-semibold mb-1 text-gray-600 dark:text-gray-300">템플릿 선택</label>
-          <select id="newNoteTemplate" class="w-full px-3 py-2 rounded-lg bg-gray-100 dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:border-violet-500 focus:outline-none text-xs"></select>
-          <p class="mt-1 text-[11px] text-gray-500 dark:text-obsidian-muted">치환 변수: <code>{{title}}</code>, <code>{{date}}</code>, <code>{{time}}</code>, <code>{{datetime}}</code>, <code>{{folder}}</code></p>
+          <select id="newNoteTemplate"
+            class="w-full px-3 py-2 rounded-lg bg-gray-100 dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:border-violet-500 focus:outline-none text-xs"></select>
+          <p class="mt-1 text-[11px] text-gray-500 dark:text-obsidian-muted">치환 변수: <code>{{title}}</code>,
+            <code>{{date}}</code>, <code>{{time}}</code>, <code>{{datetime}}</code>, <code>{{folder}}</code>
+          </p>
         </div>
       </div>
-      <div class="px-5 py-3 bg-gray-50 dark:bg-obsidian-sidebar border-t border-gray-200 dark:border-obsidian-border flex justify-end gap-2 shrink-0">
-        <button id="btnCancelNewNote" class="px-3 py-1.5 text-xs font-medium rounded-lg hover:bg-gray-200 dark:hover:bg-white/10 transition">취소</button>
-        <button id="btnConfirmNewNote" class="px-4 py-1.5 text-xs font-medium rounded-lg bg-violet-600 hover:bg-violet-700 text-white transition">생성</button>
+      <div
+        class="px-5 py-3 bg-gray-50 dark:bg-obsidian-sidebar border-t border-gray-200 dark:border-obsidian-border flex justify-end gap-2 shrink-0">
+        <button id="btnCancelNewNote"
+          class="px-3 py-1.5 text-xs font-medium rounded-lg hover:bg-gray-200 dark:hover:bg-white/10 transition">취소</button>
+        <button id="btnConfirmNewNote"
+          class="px-4 py-1.5 text-xs font-medium rounded-lg bg-violet-600 hover:bg-violet-700 text-white transition">생성</button>
       </div>
     </div>
   </div>
 
   <!-- 공용 확인(Confirm) 모달 -->
-  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto">
-    <div class="w-full max-w-sm max-h-[90vh] max-h-[90dvh] flex flex-col rounded-2xl bg-white dark:bg-obsidian-surface border border-gray-200 dark:border-obsidian-border shadow-2xl overflow-hidden">
+  <div id="confirmModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto">
+    <div
+      class="w-full max-w-sm max-h-[90vh] max-h-[90dvh] flex flex-col rounded-2xl bg-white dark:bg-obsidian-surface border border-gray-200 dark:border-obsidian-border shadow-2xl overflow-hidden">
       <div class="px-5 py-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
         <h3 id="confirmTitle" class="text-sm font-bold">확인</h3>
         <p id="confirmMessage" class="text-xs text-gray-600 dark:text-gray-300 leading-relaxed"></p>
       </div>
-      <div class="px-5 py-3 bg-gray-50 dark:bg-obsidian-sidebar border-t border-gray-200 dark:border-obsidian-border flex justify-end gap-2 shrink-0">
-        <button id="btnConfirmCancel" class="px-3 py-1.5 text-xs font-medium rounded-lg hover:bg-gray-200 dark:hover:bg-white/10 transition">취소</button>
-        <button id="btnConfirmOk" class="px-4 py-1.5 text-xs font-medium rounded-lg bg-red-600 hover:bg-red-700 text-white transition">확인</button>
+      <div
+        class="px-5 py-3 bg-gray-50 dark:bg-obsidian-sidebar border-t border-gray-200 dark:border-obsidian-border flex justify-end gap-2 shrink-0">
+        <button id="btnConfirmCancel"
+          class="px-3 py-1.5 text-xs font-medium rounded-lg hover:bg-gray-200 dark:hover:bg-white/10 transition">취소</button>
+        <button id="btnConfirmOk"
+          class="px-4 py-1.5 text-xs font-medium rounded-lg bg-red-600 hover:bg-red-700 text-white transition">확인</button>
       </div>
     </div>
   </div>
 
   <!-- 409 충돌 비교 및 해결 모달 -->
-  <div id="conflictModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/65 backdrop-blur-xs p-3 md:p-6">
-    <div class="w-full max-w-4xl max-h-[90vh] max-h-[90dvh] flex flex-col rounded-2xl bg-white dark:bg-obsidian-surface border border-gray-200 dark:border-obsidian-border shadow-2xl overflow-hidden">
-      <div class="px-4 py-3 border-b border-gray-200 dark:border-obsidian-border flex items-center justify-between shrink-0">
+  <div id="conflictModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/65 backdrop-blur-xs p-3 md:p-6">
+    <div
+      class="w-full max-w-4xl max-h-[90vh] max-h-[90dvh] flex flex-col rounded-2xl bg-white dark:bg-obsidian-surface border border-gray-200 dark:border-obsidian-border shadow-2xl overflow-hidden">
+      <div
+        class="px-4 py-3 border-b border-gray-200 dark:border-obsidian-border flex items-center justify-between shrink-0">
         <div class="min-w-0">
           <h3 class="text-sm font-bold flex items-center gap-1.5">⚠️ 저장 충돌(409) 비교 및 해결</h3>
           <p id="conflictFilePath" class="text-[11px] text-gray-500 dark:text-obsidian-muted truncate"></p>
         </div>
-        <button id="btnCloseConflictModal" class="p-1 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-white/10">✕</button>
+        <button id="btnCloseConflictModal"
+          class="p-1 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-white/10">✕</button>
       </div>
-      <div id="conflictDiffSummary" class="px-4 py-2 text-[11px] bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border-b border-amber-200 dark:border-amber-800 shrink-0"></div>
+      <div id="conflictDiffSummary"
+        class="px-4 py-2 text-[11px] bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border-b border-amber-200 dark:border-amber-800 shrink-0">
+      </div>
       <div class="flex-1 overflow-y-auto p-3 md:p-4 grid grid-cols-1 md:grid-cols-2 gap-3 min-h-0">
-        <div class="flex flex-col min-h-0 rounded-xl border border-gray-200 dark:border-obsidian-border overflow-hidden">
-          <div class="px-3 py-1.5 text-xs font-semibold bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border-b border-gray-200 dark:border-obsidian-border">내 수정본 (Local)</div>
-          <div id="conflictLocalView" class="flex-1 overflow-auto p-2 text-[11px] font-mono bg-white dark:bg-obsidian-bg space-y-0.5 max-h-[32dvh] md:max-h-[55dvh]"></div>
+        <div
+          class="flex flex-col min-h-0 rounded-xl border border-gray-200 dark:border-obsidian-border overflow-hidden">
+          <div
+            class="px-3 py-1.5 text-xs font-semibold bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border-b border-gray-200 dark:border-obsidian-border">
+            내 수정본 (Local)</div>
+          <div id="conflictLocalView"
+            class="flex-1 overflow-auto p-2 text-[11px] font-mono bg-white dark:bg-obsidian-bg space-y-0.5 max-h-[32dvh] md:max-h-[55dvh]">
+          </div>
         </div>
-        <div class="flex flex-col min-h-0 rounded-xl border border-gray-200 dark:border-obsidian-border overflow-hidden">
-          <div class="px-3 py-1.5 text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-b border-gray-200 dark:border-obsidian-border">원격 최신본 (Remote)</div>
-          <div id="conflictRemoteView" class="flex-1 overflow-auto p-2 text-[11px] font-mono bg-white dark:bg-obsidian-bg space-y-0.5 max-h-[32dvh] md:max-h-[55dvh]"></div>
+        <div
+          class="flex flex-col min-h-0 rounded-xl border border-gray-200 dark:border-obsidian-border overflow-hidden">
+          <div
+            class="px-3 py-1.5 text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-b border-gray-200 dark:border-obsidian-border">
+            원격 최신본 (Remote)</div>
+          <div id="conflictRemoteView"
+            class="flex-1 overflow-auto p-2 text-[11px] font-mono bg-white dark:bg-obsidian-bg space-y-0.5 max-h-[32dvh] md:max-h-[55dvh]">
+          </div>
         </div>
       </div>
-      <div class="px-4 py-3 bg-gray-50 dark:bg-obsidian-sidebar border-t border-gray-200 dark:border-obsidian-border flex flex-wrap justify-end gap-2 shrink-0">
-        <button id="btnConflictKeepLocal" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-gray-300 dark:border-obsidian-border hover:bg-gray-200 dark:hover:bg-white/10 transition">나중에 해결 (닫기)</button>
-        <button id="btnConflictUseRemote" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-amber-600 hover:bg-amber-700 text-white transition">원격 최신본으로 교체</button>
-        <button id="btnConflictOverwrite" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-red-600 hover:bg-red-700 text-white transition">내 수정본으로 덮어쓰기</button>
+      <div
+        class="px-4 py-3 bg-gray-50 dark:bg-obsidian-sidebar border-t border-gray-200 dark:border-obsidian-border flex flex-wrap justify-end gap-2 shrink-0">
+        <button id="btnConflictKeepLocal"
+          class="px-3 py-1.5 text-xs font-medium rounded-lg border border-gray-300 dark:border-obsidian-border hover:bg-gray-200 dark:hover:bg-white/10 transition">나중에
+          해결 (닫기)</button>
+        <button id="btnConflictUseRemote"
+          class="px-3 py-1.5 text-xs font-medium rounded-lg bg-amber-600 hover:bg-amber-700 text-white transition">원격
+          최신본으로 교체</button>
+        <button id="btnConflictOverwrite"
+          class="px-3 py-1.5 text-xs font-medium rounded-lg bg-red-600 hover:bg-red-700 text-white transition">내 수정본으로
+          덮어쓰기</button>
       </div>
     </div>
   </div>
 
   <!-- 탐색기 우클릭 컨텍스트 메뉴 -->
-  <div id="contextMenu" role="menu" class="fixed z-50 hidden min-w-[190px] max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] overflow-y-auto py-1.5 rounded-xl bg-white dark:bg-obsidian-surface border border-gray-200 dark:border-obsidian-border shadow-2xl text-xs text-gray-700 dark:text-obsidian-text select-none"></div>
+  <div id="contextMenu" role="menu"
+    class="fixed z-50 hidden min-w-[190px] max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] overflow-y-auto py-1.5 rounded-xl bg-white dark:bg-obsidian-surface border border-gray-200 dark:border-obsidian-border shadow-2xl text-xs text-gray-700 dark:text-obsidian-text select-none">
+  </div>
 
   <!-- 에디터 위키링크/임베드/태그 자동완성 팝업 -->
-  <div id="editorAutocomplete" role="listbox" class="fixed z-50 hidden w-72 max-w-[calc(100vw-16px)] max-h-60 overflow-y-auto py-1 rounded-xl bg-white dark:bg-obsidian-surface border border-gray-200 dark:border-obsidian-border shadow-2xl text-xs text-gray-700 dark:text-obsidian-text select-none"></div>
+  <div id="editorAutocomplete" role="listbox"
+    class="fixed z-50 hidden w-72 max-w-[calc(100vw-16px)] max-h-60 overflow-y-auto py-1 rounded-xl bg-white dark:bg-obsidian-surface border border-gray-200 dark:border-obsidian-border shadow-2xl text-xs text-gray-700 dark:text-obsidian-text select-none">
+  </div>
 
   <!-- 탐색기 공용 입력 / 이동 모달 (새 폴더, 새 베이스, 이름 변경, 이동) -->
-  <div id="explorerModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto">
-    <div class="w-full max-w-sm max-h-[90vh] max-h-[90dvh] flex flex-col rounded-2xl bg-white dark:bg-obsidian-surface border border-gray-200 dark:border-obsidian-border shadow-2xl overflow-hidden">
-      <div class="px-5 py-3.5 border-b border-gray-200 dark:border-obsidian-border flex items-center justify-between shrink-0">
+  <div id="explorerModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto">
+    <div
+      class="w-full max-w-sm max-h-[90vh] max-h-[90dvh] flex flex-col rounded-2xl bg-white dark:bg-obsidian-surface border border-gray-200 dark:border-obsidian-border shadow-2xl overflow-hidden">
+      <div
+        class="px-5 py-3.5 border-b border-gray-200 dark:border-obsidian-border flex items-center justify-between shrink-0">
         <h3 id="explorerModalTitle" class="text-sm font-bold">입력</h3>
-        <button id="btnCloseExplorerModal" type="button" class="p-1 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-white/10">✕</button>
+        <button id="btnCloseExplorerModal" type="button"
+          class="p-1 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-white/10">✕</button>
       </div>
       <div class="p-5 space-y-3 text-sm flex-1 min-h-0 overflow-y-auto">
         <p id="explorerModalDesc" class="hidden text-xs text-gray-500 dark:text-obsidian-muted leading-relaxed"></p>
         <div>
-          <input id="explorerModalInput" type="text" class="w-full px-3 py-2 rounded-lg bg-gray-100 dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:border-violet-500 focus:outline-none text-xs" />
+          <input id="explorerModalInput" type="text"
+            class="w-full px-3 py-2 rounded-lg bg-gray-100 dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:border-violet-500 focus:outline-none text-xs" />
           <datalist id="explorerFolderDatalist"></datalist>
           <p id="explorerModalHint" class="hidden mt-1 text-[11px] text-gray-500 dark:text-obsidian-muted"></p>
         </div>
         <div id="explorerFolderPicker" class="hidden space-y-1.5">
           <div class="text-[11px] font-semibold text-gray-500 dark:text-obsidian-muted">기존 폴더 선택</div>
-          <div id="explorerFolderList" class="max-h-40 overflow-y-auto flex flex-wrap gap-1.5 p-2 rounded-lg bg-gray-50 dark:bg-obsidian-bg border border-gray-200 dark:border-obsidian-border"></div>
+          <div id="explorerFolderList"
+            class="max-h-40 overflow-y-auto flex flex-wrap gap-1.5 p-2 rounded-lg bg-gray-50 dark:bg-obsidian-bg border border-gray-200 dark:border-obsidian-border">
+          </div>
         </div>
       </div>
-      <div class="px-5 py-3 bg-gray-50 dark:bg-obsidian-sidebar border-t border-gray-200 dark:border-obsidian-border flex justify-end gap-2 shrink-0">
-        <button id="btnCancelExplorerModal" type="button" class="px-3 py-1.5 text-xs font-medium rounded-lg hover:bg-gray-200 dark:hover:bg-white/10 transition">취소</button>
-        <button id="btnConfirmExplorerModal" type="button" class="px-4 py-1.5 text-xs font-medium rounded-lg bg-violet-600 hover:bg-violet-700 text-white transition">확인</button>
+      <div
+        class="px-5 py-3 bg-gray-50 dark:bg-obsidian-sidebar border-t border-gray-200 dark:border-obsidian-border flex justify-end gap-2 shrink-0">
+        <button id="btnCancelExplorerModal" type="button"
+          class="px-3 py-1.5 text-xs font-medium rounded-lg hover:bg-gray-200 dark:hover:bg-white/10 transition">취소</button>
+        <button id="btnConfirmExplorerModal" type="button"
+          class="px-4 py-1.5 text-xs font-medium rounded-lg bg-violet-600 hover:bg-violet-700 text-white transition">확인</button>
       </div>
     </div>
   </div>
 
   <!-- 토스트 알림 컨테이너 -->
-  <div id="toastContainer" class="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-50 flex flex-col gap-2 max-w-[calc(100vw-2rem-env(safe-area-inset-left)-env(safe-area-inset-right))] sm:max-w-sm pointer-events-none"></div>
+  <div id="toastContainer"
+    class="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-50 flex flex-col gap-2 max-w-[calc(100vw-2rem-env(safe-area-inset-left)-env(safe-area-inset-right))] sm:max-w-sm pointer-events-none">
+  </div>
 
   <!-- 파일 업로드 / 수정본 덮어쓰기용 숨김 input -->
   <input id="fileUploadInput" type="file" multiple class="hidden" />
 
   <script src="./app.js" defer></script>
 </body>
+
 </html>

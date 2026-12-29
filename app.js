@@ -315,7 +315,7 @@
     if (tail) code += `__out.push(${JSON.stringify(tail)});\n`;
     code += 'return __out.join("");';
 
-    const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+    const AsyncFunction = Object.getPrototypeOf(async function () { }).constructor;
     const fn = new AsyncFunction('tp', 'app', code);
     const result = await fn(tp, app);
     if (result === undefined) {
@@ -718,7 +718,14 @@
   function updateIndexStatusUI() {
     const total = state.mdFiles.length;
     const cachedCount = state.mdFiles.filter(p => Boolean(state.noteCache[p] || state.pendingChanges[p]?.content)).length;
-    els.indexStatusText.textContent = `캐시 ${cachedCount}/${total}`;
+    const isFullyIndexed = total > 0 && cachedCount >= total;
+    const btn = els.btnIndexVault;
+    if (!btn) return;
+    btn.textContent = isFullyIndexed ? '인덱싱 완료' : '전체 인덱싱';
+    btn.className = `inline-flex items-center h-6 leading-none translate-y-[1px] ${isFullyIndexed
+      ? 'text-violet-600 dark:text-violet-400'
+      : 'text-amber-600 dark:text-amber-400'
+      } hover:underline disabled:opacity-60 disabled:no-underline transition`;
   }
 
   async function indexAllNotes(forceAll = false) {
@@ -747,8 +754,8 @@
     const CONCURRENCY = 5;
 
     const setProgress = () => {
-      els.indexStatusText.textContent = `인덱싱 중 (${done}/${queue.length})`;
-      els.btnIndexVault.disabled = true;
+      els.btnIndexVault.textContent = `인덱싱 중... (${done}/${queue.length})`;
+      els.btnIndexVault.className = 'inline-flex items-center h-6 leading-none translate-y-[1px] text-emerald-600 dark:text-emerald-400 disabled:opacity-80 disabled:no-underline transition';
     };
     setProgress();
 
@@ -1669,8 +1676,8 @@
       const rawNeedle = resolveBaseFilterOperand(m[2], ctx);
       const needles = (rawNeedle && typeof rawNeedle === 'object' && ('basename' in rawNeedle || 'path' in rawNeedle))
         ? [rawNeedle.basename, rawNeedle.name, rawNeedle.path]
-            .map(v => String(v ?? '').normalize('NFC').toLowerCase())
-            .filter(Boolean)
+          .map(v => String(v ?? '').normalize('NFC').toLowerCase())
+          .filter(Boolean)
         : [String(rawNeedle ?? '').normalize('NFC').toLowerCase()].filter(Boolean);
       if (!needles.length) return false;
       const matches = (val) => {
@@ -2324,11 +2331,11 @@
     const cols = (view.order && view.order.length > 0)
       ? view.order
       : [
-          'file.name',
-          'file.folder',
-          ...priorityCols.filter(k => discoveredKeys.has(k)),
-          ...[...discoveredKeys].filter(k => !priorityCols.includes(k)).sort((a, b) => a.localeCompare(b, 'ko'))
-        ];
+        'file.name',
+        'file.folder',
+        ...priorityCols.filter(k => discoveredKeys.has(k)),
+        ...[...discoveredKeys].filter(k => !priorityCols.includes(k)).sort((a, b) => a.localeCompare(b, 'ko'))
+      ];
 
     const activeSorts = viewState.userSort
       ? [{ property: viewState.userSort.col, direction: viewState.userSort.dir }]
@@ -2378,55 +2385,55 @@
       const colsHtml = groups.length === 0
         ? `<div class="w-full py-8 text-center text-xs text-gray-400 dark:text-obsidian-muted">조건에 맞는 노트가 없습니다.</div>`
         : groups.map(g => {
-            const cardsHtml = g.items.length === 0
-              ? `<div class="py-4 text-center text-[11px] text-gray-400 dark:text-obsidian-muted">항목 없음</div>`
-              : g.items.map(r => {
-                  const imgRef = view.image ? parseBaseImageRef(getBasePropValue(r.ctx, view.image)) : null;
-                  const titleHtml = showTitle
-                    ? `<div class="text-xs font-semibold text-violet-700 dark:text-violet-300 truncate">${state.pendingChanges[r.path] ? '<span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 mr-1 align-middle" title="저장 대기 중"></span>' : ''}${escapeHtml(r.ctx.file.basename)}</div>`
-                    : '';
-                  const isGroupPropField = (f) => Boolean(
-                    canMoveKanban &&
-                    groups.length > 1 &&
-                    normBasePropKey(f) === normBasePropKey(view.groupBy.property)
-                  );
-                  const fieldsHtml = extraFields.map(f => {
-                    if (isGroupPropField(f)) {
-                      return `<div class="flex items-center justify-between gap-2 text-[11px]">
+          const cardsHtml = g.items.length === 0
+            ? `<div class="py-4 text-center text-[11px] text-gray-400 dark:text-obsidian-muted">항목 없음</div>`
+            : g.items.map(r => {
+              const imgRef = view.image ? parseBaseImageRef(getBasePropValue(r.ctx, view.image)) : null;
+              const titleHtml = showTitle
+                ? `<div class="text-xs font-semibold text-violet-700 dark:text-violet-300 truncate">${state.pendingChanges[r.path] ? '<span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 mr-1 align-middle" title="저장 대기 중"></span>' : ''}${escapeHtml(r.ctx.file.basename)}</div>`
+                : '';
+              const isGroupPropField = (f) => Boolean(
+                canMoveKanban &&
+                groups.length > 1 &&
+                normBasePropKey(f) === normBasePropKey(view.groupBy.property)
+              );
+              const fieldsHtml = extraFields.map(f => {
+                if (isGroupPropField(f)) {
+                  return `<div class="flex items-center justify-between gap-2 text-[11px]">
                         <span class="text-gray-400 dark:text-obsidian-muted shrink-0">${escapeHtml(getBasePropLabel(f, baseConfig))}</span>
                         <select data-base-kanban-move-select="${escapeHtml(r.path)}" data-base-kanban-prop="${escapeHtml(view.groupBy.property)}" data-base-kanban-from="${escapeHtml(g.key)}" class="min-w-0 max-w-[65%] px-1.5 py-0.5 text-[10px] rounded bg-gray-50 dark:bg-obsidian-bg border border-gray-200 dark:border-obsidian-border text-gray-600 dark:text-gray-300 focus:outline-none focus:border-violet-500">
                           ${groups.map(opt => {
-                            const optVal = opt.key === '(없음)' ? '' : (typeof opt.rawVal === 'string' ? opt.rawVal : opt.key);
-                            return `<option value="${escapeHtml(optVal)}" data-empty="${opt.key === '(없음)' ? '1' : '0'}" ${opt.key === g.key ? 'selected' : ''}>${escapeHtml(opt.key)}</option>`;
-                          }).join('')}
+                    const optVal = opt.key === '(없음)' ? '' : (typeof opt.rawVal === 'string' ? opt.rawVal : opt.key);
+                    return `<option value="${escapeHtml(optVal)}" data-empty="${opt.key === '(없음)' ? '1' : '0'}" ${opt.key === g.key ? 'selected' : ''}>${escapeHtml(opt.key)}</option>`;
+                  }).join('')}
                         </select>
                       </div>`;
-                    }
-                    const val = getBasePropValue(r.ctx, f);
-                    if (isBaseValueEmpty(val)) return '';
-                    return `<div class="flex items-start justify-between gap-2 text-[11px]">
+                }
+                const val = getBasePropValue(r.ctx, f);
+                if (isBaseValueEmpty(val)) return '';
+                return `<div class="flex items-start justify-between gap-2 text-[11px]">
                       <span class="text-gray-400 dark:text-obsidian-muted shrink-0">${escapeHtml(getBasePropLabel(f, baseConfig))}</span>
                       <span class="min-w-0 text-right">${formatBaseCellHtml(val, f, r.ctx, arrayCols.has(f))}</span>
                     </div>`;
-                  }).filter(Boolean).join('');
-                  const hasCardBody = Boolean(titleHtml || fieldsHtml);
-                  const imgHtml = renderBaseCardImage(imgRef, r.ctx.file.basename, imgBoxStyle, fitClass, 'base-kanban-img', { hasBorder: hasCardBody, extraAttrs: 'draggable="false" ' });
-                  return `<div data-base-note-path="${escapeHtml(r.path)}" ${canMoveKanban ? `draggable="true" data-base-kanban-card="${escapeHtml(r.path)}" data-base-kanban-from="${escapeHtml(g.key)}"` : ''} class="rounded-lg bg-white dark:bg-obsidian-surface border border-gray-200 dark:border-obsidian-border hover:border-violet-500 overflow-hidden ${canMoveKanban ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} transition shadow-xs">
+              }).filter(Boolean).join('');
+              const hasCardBody = Boolean(titleHtml || fieldsHtml);
+              const imgHtml = renderBaseCardImage(imgRef, r.ctx.file.basename, imgBoxStyle, fitClass, 'base-kanban-img', { hasBorder: hasCardBody, extraAttrs: 'draggable="false" ' });
+              return `<div data-base-note-path="${escapeHtml(r.path)}" ${canMoveKanban ? `draggable="true" data-base-kanban-card="${escapeHtml(r.path)}" data-base-kanban-from="${escapeHtml(g.key)}"` : ''} class="rounded-lg bg-white dark:bg-obsidian-surface border border-gray-200 dark:border-obsidian-border hover:border-violet-500 overflow-hidden ${canMoveKanban ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} transition shadow-xs">
                     ${imgHtml}
                     ${hasCardBody
-                      ? `<div class="p-2.5 space-y-1">${titleHtml}${fieldsHtml}</div>`
-                      : (!imgHtml ? `<div class="p-2.5 text-[11px] text-gray-400 dark:text-obsidian-muted">(표시할 속성 없음)</div>` : '')}
+                  ? `<div class="p-2.5 space-y-1">${titleHtml}${fieldsHtml}</div>`
+                  : (!imgHtml ? `<div class="p-2.5 text-[11px] text-gray-400 dark:text-obsidian-muted">(표시할 속성 없음)</div>` : '')}
                   </div>`;
-                }).join('');
-            const colTargetVal = g.key === '(없음)' ? '' : (typeof g.rawVal === 'string' ? g.rawVal : g.key);
-            return `<div data-base-kanban-col-box ${canMoveKanban ? `data-base-kanban-col="${escapeHtml(g.key)}" data-base-kanban-prop="${escapeHtml(view.groupBy.property)}" data-base-kanban-value="${escapeHtml(colTargetVal)}" data-base-kanban-empty="${g.key === '(없음)' ? '1' : '0'}"` : ''} class="shrink-0 flex flex-col rounded-xl bg-gray-100/80 dark:bg-obsidian-sidebar/80 border border-gray-200 dark:border-obsidian-border p-2 space-y-2 transition-shadow" style="width: min(${view.columnWidth}px, 84vw);">
+            }).join('');
+          const colTargetVal = g.key === '(없음)' ? '' : (typeof g.rawVal === 'string' ? g.rawVal : g.key);
+          return `<div data-base-kanban-col-box ${canMoveKanban ? `data-base-kanban-col="${escapeHtml(g.key)}" data-base-kanban-prop="${escapeHtml(view.groupBy.property)}" data-base-kanban-value="${escapeHtml(colTargetVal)}" data-base-kanban-empty="${g.key === '(없음)' ? '1' : '0'}"` : ''} class="shrink-0 flex flex-col rounded-xl bg-gray-100/80 dark:bg-obsidian-sidebar/80 border border-gray-200 dark:border-obsidian-border p-2 space-y-2 transition-shadow" style="width: min(${view.columnWidth}px, 84vw);">
               <div class="px-1 flex items-center justify-between text-xs font-semibold text-gray-700 dark:text-gray-200">
                 <span class="truncate">${escapeHtml(g.key)}</span>
                 <span class="ml-1.5 px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-700 dark:bg-violet-950/70 dark:text-violet-300 text-[10px]">${g.items.length}</span>
               </div>
               <div class="space-y-2">${cardsHtml}</div>
             </div>`;
-          }).join('');
+        }).join('');
 
       return `${noticeHtml}
         <div class="mb-1.5 text-[11px] text-gray-500 dark:text-obsidian-muted">${countLabel}</div>
@@ -2498,27 +2505,27 @@
 
     const renderBaseTableRowHtml = (r) => `<tr data-base-note-path="${escapeHtml(r.path)}" class="hover:bg-violet-50/70 dark:hover:bg-violet-950/25 transition">
       ${cols.map(c => {
-        const val = getBasePropValue(r.ctx, c);
-        const isEditable = !readOnly && !c.startsWith('file.') && !c.startsWith('formula.');
-        if (!isEditable) {
-          const pendingDot = ((c === 'file.name' || c === 'file.basename') && state.pendingChanges[r.path])
-            ? '<span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 mr-1.5 align-middle" title="저장 대기 중"></span>'
-            : '';
-          return `<td class="cursor-pointer">${pendingDot}${formatBaseCellHtml(val, c, r.ctx, arrayCols.has(c))}</td>`;
-        }
-        if (typeof val === 'boolean') {
-          return `<td data-base-bool-cell="1" class="text-center"><input type="checkbox" data-base-bool-path="${escapeHtml(r.path)}" data-base-bool-col="${escapeHtml(c)}" ${val ? 'checked' : ''} class="accent-violet-600 rounded cursor-pointer" /></td>`;
-        }
-        const isEditing = state.baseEditingCell?.path === r.path && state.baseEditingCell?.col === c;
-        if (isEditing) {
-          const isArr = Array.isArray(val);
-          const editVal = isArr ? val.join(', ') : String(val ?? '');
-          const suggestVals = collectVaultPropSuggestions(c);
-          const listAttr = suggestVals.length ? ' list="gv-base-edit-datalist"' : '';
-          return `<td class="min-w-[120px]"><input type="text" data-base-edit-input data-base-edit-path="${escapeHtml(r.path)}" data-base-edit-col="${escapeHtml(c)}" data-base-edit-type="${isArr ? 'list' : 'text'}" value="${escapeHtml(editVal)}"${listAttr} class="w-full min-w-[100px] px-1.5 py-0.5 text-xs rounded bg-white dark:bg-obsidian-bg border border-violet-500 focus:outline-none text-gray-900 dark:text-gray-100" />${buildDatalistHtml('gv-base-edit-datalist', suggestVals)}</td>`;
-        }
-        return `<td data-base-edit-path="${escapeHtml(r.path)}" data-base-edit-col="${escapeHtml(c)}" title="클릭하여 편집" class="min-w-[64px] cursor-text hover:bg-violet-100/50 dark:hover:bg-violet-900/20 transition">${formatBaseCellHtml(val, c, r.ctx, arrayCols.has(c))}</td>`;
-      }).join('')}
+      const val = getBasePropValue(r.ctx, c);
+      const isEditable = !readOnly && !c.startsWith('file.') && !c.startsWith('formula.');
+      if (!isEditable) {
+        const pendingDot = ((c === 'file.name' || c === 'file.basename') && state.pendingChanges[r.path])
+          ? '<span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 mr-1.5 align-middle" title="저장 대기 중"></span>'
+          : '';
+        return `<td class="cursor-pointer">${pendingDot}${formatBaseCellHtml(val, c, r.ctx, arrayCols.has(c))}</td>`;
+      }
+      if (typeof val === 'boolean') {
+        return `<td data-base-bool-cell="1" class="text-center"><input type="checkbox" data-base-bool-path="${escapeHtml(r.path)}" data-base-bool-col="${escapeHtml(c)}" ${val ? 'checked' : ''} class="accent-violet-600 rounded cursor-pointer" /></td>`;
+      }
+      const isEditing = state.baseEditingCell?.path === r.path && state.baseEditingCell?.col === c;
+      if (isEditing) {
+        const isArr = Array.isArray(val);
+        const editVal = isArr ? val.join(', ') : String(val ?? '');
+        const suggestVals = collectVaultPropSuggestions(c);
+        const listAttr = suggestVals.length ? ' list="gv-base-edit-datalist"' : '';
+        return `<td class="min-w-[120px]"><input type="text" data-base-edit-input data-base-edit-path="${escapeHtml(r.path)}" data-base-edit-col="${escapeHtml(c)}" data-base-edit-type="${isArr ? 'list' : 'text'}" value="${escapeHtml(editVal)}"${listAttr} class="w-full min-w-[100px] px-1.5 py-0.5 text-xs rounded bg-white dark:bg-obsidian-bg border border-violet-500 focus:outline-none text-gray-900 dark:text-gray-100" />${buildDatalistHtml('gv-base-edit-datalist', suggestVals)}</td>`;
+      }
+      return `<td data-base-edit-path="${escapeHtml(r.path)}" data-base-edit-col="${escapeHtml(c)}" title="클릭하여 편집" class="min-w-[64px] cursor-text hover:bg-violet-100/50 dark:hover:bg-violet-900/20 transition">${formatBaseCellHtml(val, c, r.ctx, arrayCols.has(c))}</td>`;
+    }).join('')}
     </tr>`;
 
     let tbodyHtml = '';
@@ -2549,15 +2556,15 @@
       if (hasAnySummary) {
         tfootHtml = `<tfoot class="bg-gray-50 dark:bg-obsidian-sidebar/70 border-t border-gray-200 dark:border-obsidian-border font-semibold">
           <tr>${cols.map(c => {
-            const rawKey = c.replace(/^note\./, '');
-            const summaryName = view.summaries[c] ?? view.summaries[rawKey];
-            if (!summaryName) return `<td></td>`;
-            const colValues = displayRows.map(r => getBasePropValue(r.ctx, c));
-            const result = evalBaseSummary(summaryName, colValues, baseConfig);
-            return `<td class="text-violet-700 dark:text-violet-300 tabular-nums whitespace-nowrap" title="${escapeHtml(summaryName)}">
+          const rawKey = c.replace(/^note\./, '');
+          const summaryName = view.summaries[c] ?? view.summaries[rawKey];
+          if (!summaryName) return `<td></td>`;
+          const colValues = displayRows.map(r => getBasePropValue(r.ctx, c));
+          const result = evalBaseSummary(summaryName, colValues, baseConfig);
+          return `<td class="text-violet-700 dark:text-violet-300 tabular-nums whitespace-nowrap" title="${escapeHtml(summaryName)}">
               <span class="text-[10px] font-normal text-gray-400 dark:text-obsidian-muted mr-1">${escapeHtml(summaryName)}</span>${escapeHtml(result)}
             </td>`;
-          }).join('')}</tr>
+        }).join('')}</tr>
         </tfoot>`;
       }
     }
@@ -2596,8 +2603,8 @@
     if (!imgRef && !showEmpty) return '';
     const inner = imgRef
       ? (imgRef.type === 'url'
-          ? `<img src="${escapeHtml(imgRef.src)}" alt="${escapeHtml(alt)}" class="${imgClass} ${fitClass}" ${extraAttrs}loading="lazy" />`
-          : `<img data-base-asset="${escapeHtml(imgRef.name)}" alt="${escapeHtml(alt)}" class="${imgClass} ${fitClass} opacity-0 transition-opacity duration-200" ${extraAttrs}/>`)
+        ? `<img src="${escapeHtml(imgRef.src)}" alt="${escapeHtml(alt)}" class="${imgClass} ${fitClass}" ${extraAttrs}loading="lazy" />`
+        : `<img data-base-asset="${escapeHtml(imgRef.name)}" alt="${escapeHtml(alt)}" class="${imgClass} ${fitClass} opacity-0 transition-opacity duration-200" ${extraAttrs}/>`)
       : '<span class="text-[10px] text-gray-400 dark:text-obsidian-muted">이미지 없음</span>';
     return `<div data-base-img-box class="w-full bg-gray-100 dark:bg-obsidian-bg flex items-center justify-center overflow-hidden${hasBorder ? ' border-b border-gray-200 dark:border-obsidian-border' : ''}" style="${boxStyle}">${inner}</div>`;
   }
@@ -2889,17 +2896,17 @@
     const rulesHtml = filterState.rules.length === 0
       ? `<div class="text-[11px] text-gray-400 dark:text-obsidian-muted py-0.5">조건 없음 (전체 통과)</div>`
       : filterState.rules.map((r, i) => {
-          if (r.kind === 'raw') {
-            return `<div class="flex items-center gap-1.5">
+        if (r.kind === 'raw') {
+          return `<div class="flex items-center gap-1.5">
               <code class="flex-1 min-w-0 px-2 py-1 rounded-md bg-gray-100 dark:bg-obsidian-bg border border-gray-200 dark:border-obsidian-border text-[10px] truncate" title="${escapeHtml(JSON.stringify(r.value))}">중첩 조건: ${escapeHtml(JSON.stringify(r.value))}</code>
               <button type="button" data-base-flt-del data-base-flt-scope="${scope}" data-base-flt-idx="${i}" class="px-1.5 py-1 text-[11px] text-gray-400 hover:text-red-500 transition" title="조건 삭제">✕</button>
             </div>`;
-          }
-          return `<div class="flex items-center gap-1.5">
+        }
+        return `<div class="flex items-center gap-1.5">
             <input type="text" data-base-flt-expr data-base-flt-scope="${scope}" data-base-flt-idx="${i}" value="${escapeHtml(r.value)}" placeholder="예: status == &quot;진행중&quot;" class="flex-1 min-w-0 px-2 py-1 text-[11px] font-mono rounded-md bg-white dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:outline-none focus:border-violet-500" />
             <button type="button" data-base-flt-del data-base-flt-scope="${scope}" data-base-flt-idx="${i}" class="px-1.5 py-1 text-[11px] text-gray-400 hover:text-red-500 transition" title="조건 삭제">✕</button>
           </div>`;
-        }).join('');
+      }).join('');
 
     const qfKind = qfState.kind || 'folder';
     const propPool = qfKind === 'hasProp'
@@ -2968,11 +2975,10 @@
   function renderSortableChips(items, { prefix, labelFn, isMissingFn, emptySuffix }) {
     return items.map((item, i) => {
       const missing = isMissingFn(item);
-      return `<span class="inline-flex items-center gap-0.5 pl-2 pr-1 py-0.5 rounded-full text-[11px] border ${
-        missing
-          ? 'bg-amber-50/70 text-amber-700 border-amber-300 dark:bg-amber-950/30 dark:text-amber-300 dark:border-amber-800'
-          : 'bg-violet-100 text-violet-800 border-violet-300 dark:bg-violet-950/70 dark:text-violet-200 dark:border-violet-800'
-      }">
+      return `<span class="inline-flex items-center gap-0.5 pl-2 pr-1 py-0.5 rounded-full text-[11px] border ${missing
+        ? 'bg-amber-50/70 text-amber-700 border-amber-300 dark:bg-amber-950/30 dark:text-amber-300 dark:border-amber-800'
+        : 'bg-violet-100 text-violet-800 border-violet-300 dark:bg-violet-950/70 dark:text-violet-200 dark:border-violet-800'
+        }">
         <span class="mr-0.5">${escapeHtml(labelFn(item))}${missing ? ` (${emptySuffix})` : ''}</span>
         <button type="button" data-base-${prefix}-move="-1" data-base-${prefix}-idx="${i}" ${i === 0 ? 'disabled' : ''} class="px-0.5 disabled:opacity-25 hover:text-violet-500" title="앞으로">↑</button>
         <button type="button" data-base-${prefix}-move="1" data-base-${prefix}-idx="${i}" ${i === items.length - 1 ? 'disabled' : ''} class="px-0.5 disabled:opacity-25 hover:text-violet-500" title="뒤로">↓</button>
@@ -2990,17 +2996,17 @@
     const selectedHtml = draft.order.length === 0
       ? `<span class="text-[11px] text-gray-400 dark:text-obsidian-muted">${isCardLike ? '선택된 컬럼 없음 — 아래 속성을 클릭해 표시할 속성을 추가하세요.' : '자동 (필터된 파일의 전체 속성 표시) — 아래 속성을 클릭하면 순서가 지정됩니다.'}</span>`
       : renderSortableChips(draft.order, {
-          prefix: 'order',
-          labelFn: (p) => formatBasePropOptionLabel(p, baseConfig),
-          isMissingFn: (p) => !availSet.has(normBasePropKey(p)),
-          emptySuffix: '결과 없음'
-        });
+        prefix: 'order',
+        labelFn: (p) => formatBasePropOptionLabel(p, baseConfig),
+        isMissingFn: (p) => !availSet.has(normBasePropKey(p)),
+        emptySuffix: '결과 없음'
+      });
 
     const availHtml = unselected.length === 0
       ? `<span class="text-[11px] text-gray-400 dark:text-obsidian-muted">필터된 파일의 모든 속성이 선택되었습니다.</span>`
       : unselected.map(p =>
-          `<button type="button" data-base-order-add="${escapeHtml(p)}" class="px-2 py-0.5 rounded-full text-[11px] bg-white dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border hover:border-violet-500 hover:text-violet-600 dark:hover:text-violet-300 transition">+ ${escapeHtml(formatBasePropOptionLabel(p, baseConfig))}</button>`
-        ).join('');
+        `<button type="button" data-base-order-add="${escapeHtml(p)}" class="px-2 py-0.5 rounded-full text-[11px] bg-white dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border hover:border-violet-500 hover:text-violet-600 dark:hover:text-violet-300 transition">+ ${escapeHtml(formatBasePropOptionLabel(p, baseConfig))}</button>`
+      ).join('');
 
     return `<div class="p-2 rounded-lg bg-gray-50/90 dark:bg-obsidian-bg/60 border border-gray-200 dark:border-obsidian-border space-y-2">
       <div class="flex items-center justify-between gap-2">
@@ -3046,19 +3052,19 @@
     const selectedHtml = draft.groupOrder.length === 0
       ? `<span class="text-[11px] text-gray-400 dark:text-obsidian-muted">자동 (그룹 정렬 방향 기준) — 아래 값을 클릭하거나 전체 값을 불러와 순서를 정하세요.</span>`
       : renderSortableChips(draft.groupOrder, {
-          prefix: 'gorder',
-          labelFn: (v) => v,
-          isMissingFn: (v) => !availSet.has(normBaseGroupKey(v)),
-          emptySuffix: '0건'
-        });
+        prefix: 'gorder',
+        labelFn: (v) => v,
+        isMissingFn: (v) => !availSet.has(normBaseGroupKey(v)),
+        emptySuffix: '0건'
+      });
 
     const availHtml = meta.groupValues.length === 0
       ? `<span class="text-[11px] text-gray-400 dark:text-obsidian-muted">현재 필터된 파일에서 이 속성의 값이 발견되지 않았습니다.</span>`
       : unselected.length === 0
         ? `<span class="text-[11px] text-gray-400 dark:text-obsidian-muted">필터된 파일의 모든 값이 순서에 포함되었습니다.</span>`
         : unselected.map(v =>
-            `<button type="button" data-base-gorder-add="${escapeHtml(v)}" class="px-2 py-0.5 rounded-full text-[11px] bg-white dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border hover:border-violet-500 hover:text-violet-600 dark:hover:text-violet-300 transition">+ ${escapeHtml(v)}</button>`
-          ).join('');
+          `<button type="button" data-base-gorder-add="${escapeHtml(v)}" class="px-2 py-0.5 rounded-full text-[11px] bg-white dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border hover:border-violet-500 hover:text-violet-600 dark:hover:text-violet-300 transition">+ ${escapeHtml(v)}</button>`
+        ).join('');
 
     return `<div class="p-2 rounded-lg bg-gray-50/90 dark:bg-obsidian-bg/60 border border-gray-200 dark:border-obsidian-border space-y-2">
       <div class="flex flex-wrap items-center justify-between gap-2">
@@ -3361,11 +3367,10 @@
 
     const tabsHtml = views.length > 1
       ? `<div class="flex flex-wrap items-center gap-1">${views.map((v, i) => `
-          <button type="button" data-base-view-idx="${i}" class="px-2.5 py-1 text-xs font-medium rounded-lg border transition ${
-            i === viewState.viewIndex
-              ? 'bg-violet-600 text-white border-violet-600'
-              : 'bg-gray-100 dark:bg-obsidian-bg text-gray-600 dark:text-gray-300 border-gray-200 dark:border-obsidian-border hover:border-violet-400'
-          }">${escapeHtml(v.name)}</button>`).join('')}</div>`
+          <button type="button" data-base-view-idx="${i}" class="px-2.5 py-1 text-xs font-medium rounded-lg border transition ${i === viewState.viewIndex
+          ? 'bg-violet-600 text-white border-violet-600'
+          : 'bg-gray-100 dark:bg-obsidian-bg text-gray-600 dark:text-gray-300 border-gray-200 dark:border-obsidian-border hover:border-violet-400'
+        }">${escapeHtml(v.name)}</button>`).join('')}</div>`
       : `<span class="text-xs font-semibold text-violet-600 dark:text-violet-400">📊 ${escapeHtml(activeView.name)}</span>`;
 
     const errHtml = error
@@ -3773,11 +3778,10 @@
         const btn = document.createElement('button');
         btn.dataset.filePath = filePath;
         if (canDragExplorer) btn.draggable = true;
-        btn.className = `w-full flex items-center gap-1.5 py-2 md:py-1.5 pr-2 rounded-lg text-left text-[13px] tabular-nums transition ${
-          isActive
-            ? 'bg-violet-100 text-violet-800 dark:bg-violet-600/25 dark:text-violet-200 font-semibold'
-            : 'text-gray-700 dark:text-obsidian-text hover:bg-gray-100 dark:hover:bg-obsidian-surface'
-        }`;
+        btn.className = `w-full flex items-center gap-1.5 py-2 md:py-1.5 pr-2 rounded-lg text-left text-[13px] tabular-nums transition ${isActive
+          ? 'bg-violet-100 text-violet-800 dark:bg-violet-600/25 dark:text-violet-200 font-semibold'
+          : 'text-gray-700 dark:text-obsidian-text hover:bg-gray-100 dark:hover:bg-obsidian-surface'
+          }`;
         btn.style.paddingLeft = `${depth * 12 + 20}px`;
         btn.innerHTML = `
           <span class="opacity-80 shrink-0">${isBase ? '📊' : isOther ? '📎' : '📄'}</span>
@@ -3884,13 +3888,11 @@
     if (els.btnFileMenu) els.btnFileMenu.disabled = !state.activePath;
     document.querySelectorAll('.view-mode-btn').forEach(btn => {
       const active = btn.dataset.mode === state.viewMode;
-      btn.className = `view-mode-btn px-2 sm:px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap transition ${
-        btn.dataset.mode === 'split' ? 'hidden lg:inline-flex ' : ''
-      }${
-        active
+      btn.className = `view-mode-btn px-2 sm:px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap transition ${btn.dataset.mode === 'split' ? 'hidden lg:inline-flex ' : ''
+        }${active
           ? 'bg-white dark:bg-obsidian-bg text-violet-600 dark:text-violet-400 shadow-xs'
           : 'text-gray-500 dark:text-obsidian-muted hover:text-gray-900 dark:hover:text-white'
-      }`;
+        }`;
     });
 
     if (!state.activePath) {
@@ -3900,8 +3902,8 @@
         : 'QooVault에 오신 것을 환영합니다';
       els.emptyStateDesc.textContent = isConnected
         ? (isReadOnlyMobile()
-            ? '좌측 메뉴에서 열람할 노트를 선택하세요.'
-            : '좌측 탐색기에서 노트를 선택하거나 새 노트를 작성해 보세요.')
+          ? '좌측 메뉴에서 열람할 노트를 선택하세요.'
+          : '좌측 탐색기에서 노트를 선택하거나 새 노트를 작성해 보세요.')
         : '로컬 파일 없이 GitHub 저장소와 직접 연동하여 PC와 모바일 어디서나 마크다운 노트를 관리하세요.';
       els.emptyStateGuestActions.classList.toggle('hidden', isConnected);
       els.emptyStateGuestActions.classList.toggle('flex', !isConnected);
@@ -5418,10 +5420,9 @@
     }
 
     const item = (id, icon, label, danger = false) =>
-      `<button type="button" role="menuitem" data-ctx-action="${id}" class="w-full px-3 py-1.5 flex items-center gap-2 text-left transition ${
-        danger
-          ? 'text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40'
-          : 'hover:bg-violet-50 hover:text-violet-700 dark:hover:bg-violet-600/20 dark:hover:text-violet-200'
+      `<button type="button" role="menuitem" data-ctx-action="${id}" class="w-full px-3 py-1.5 flex items-center gap-2 text-left transition ${danger
+        ? 'text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40'
+        : 'hover:bg-violet-50 hover:text-violet-700 dark:hover:bg-violet-600/20 dark:hover:text-violet-200'
       }"><span class="w-4 text-center shrink-0">${icon}</span><span class="truncate">${label}</span></button>`;
     const sep = '<div class="my-1 border-t border-gray-200 dark:border-white/15"></div>';
 
@@ -5443,25 +5444,25 @@
     } else if (type === 'file') {
       els.contextMenu.innerHTML = readOnly
         ? [
-            item('reveal-file', '🧭', '탐색기에서 파일 보기'),
-            sep,
-            item('copy-path', '🔗', '경로 복사'),
-            item('copy-wikilink', '[[]]', '링크 복사')
-          ].join('')
+          item('reveal-file', '🧭', '탐색기에서 파일 보기'),
+          sep,
+          item('copy-path', '🔗', '경로 복사'),
+          item('copy-wikilink', '[[]]', '링크 복사')
+        ].join('')
         : [
-            item('open-file', '📄', '열기'),
-            item('reveal-file', '🧭', '탐색기에서 파일 보기'),
-            item('replace-file', '📤', '수정본 업로드 (덮어쓰기)'),
-            sep,
-            item('rename-file', '✏️', '이름 바꾸기'),
-            item('move-file', '📦', '파일 이동'),
-            item('duplicate-file', '📋', '복사본 생성'),
-            sep,
-            item('copy-path', '🔗', '경로 복사'),
-            item('copy-wikilink', '[[]]', '링크 복사'),
-            sep,
-            item('delete-file', '🗑️', '삭제', true)
-          ].join('');
+          item('open-file', '📄', '열기'),
+          item('reveal-file', '🧭', '탐색기에서 파일 보기'),
+          item('replace-file', '📤', '수정본 업로드 (덮어쓰기)'),
+          sep,
+          item('rename-file', '✏️', '이름 바꾸기'),
+          item('move-file', '📦', '파일 이동'),
+          item('duplicate-file', '📋', '복사본 생성'),
+          sep,
+          item('copy-path', '🔗', '경로 복사'),
+          item('copy-wikilink', '[[]]', '링크 복사'),
+          sep,
+          item('delete-file', '🗑️', '삭제', true)
+        ].join('');
     } else {
       els.contextMenu.innerHTML = [
         item('new-note', '📝', '새 노트'),
@@ -5682,7 +5683,7 @@
         payload.viewIndex = getBaseViewState(state.activePath).viewIndex || 0;
       }
       localStorage.setItem(LAST_SCREEN_KEY, JSON.stringify(payload));
-    } catch {}
+    } catch { }
   }
 
   async function restoreLastScreen() {
@@ -5957,11 +5958,10 @@
     }
     els.editorAutocomplete.innerHTML = ac.items.map((item, idx) => {
       const selected = idx === ac.selectedIndex;
-      return `<button type="button" role="option" aria-selected="${selected}" data-ac-index="${idx}" class="w-full px-2.5 py-1.5 flex items-center gap-2 text-left transition ${
-        selected
-          ? 'bg-violet-100 text-violet-800 dark:bg-violet-600/30 dark:text-violet-100'
-          : 'hover:bg-gray-100 dark:hover:bg-white/10'
-      }">
+      return `<button type="button" role="option" aria-selected="${selected}" data-ac-index="${idx}" class="w-full px-2.5 py-1.5 flex items-center gap-2 text-left transition ${selected
+        ? 'bg-violet-100 text-violet-800 dark:bg-violet-600/30 dark:text-violet-100'
+        : 'hover:bg-gray-100 dark:hover:bg-white/10'
+        }">
         <span class="w-4 text-center shrink-0 opacity-80">${escapeHtml(item.icon)}</span>
         <span class="min-w-0 flex-1">
           <span class="block truncate font-medium">${escapeHtml(item.label)}</span>
@@ -6808,7 +6808,7 @@
 
     state.config = { token, repo, branch };
     saveConfigToStorage(state.config);
-    syncServiceWorkerConfig().catch(() => {});
+    syncServiceWorkerConfig().catch(() => { });
     closeSettingsModal();
 
     if (!isGitChanged) {
@@ -7141,7 +7141,7 @@
     state.mode = 'github';
     loadVaultTree({ restoreLast: true });
     if (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
-      syncServiceWorkerConfig().catch(() => {});
+      syncServiceWorkerConfig().catch(() => { });
     }
   }
   applyMobileReadOnlyState();
