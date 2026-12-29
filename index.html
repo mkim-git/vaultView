@@ -78,7 +78,8 @@
       <!-- 사이드바 헤더 -->
       <div
         class="h-14 px-3.5 flex items-center justify-between border-b border-gray-200 dark:border-obsidian-border shrink-0">
-        <div class="flex items-center gap-2 min-w-0">
+        <button id="btnGoHome" type="button" title="초기 화면으로"
+          class="flex items-center gap-2 min-w-0 text-left cursor-pointer hover:opacity-80 transition">
           <img src="./icons/logo-header.png" alt="QooVault"
             class="w-7 h-7 rounded-lg object-cover shrink-0 drop-shadow" />
           <div class="truncate">
@@ -86,7 +87,7 @@
             <div class="text-[11px] text-gray-500 dark:text-obsidian-muted leading-tight truncate" id="vaultSubtitle">연결
               필요</div>
           </div>
-        </div>
+        </button>
         <div class="flex items-center gap-1">
           <button id="btnSync" title="GitHub 동기화"
             class="p-1.5 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 dark:text-obsidian-muted dark:hover:text-white dark:hover:bg-obsidian-surface transition">

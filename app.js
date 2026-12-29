@@ -514,6 +514,10 @@
 
   async function openHistoryEntry(entry) {
     if (!entry) return;
+    if (entry.type === 'home') {
+      goHome({ fromHistory: true });
+      return;
+    }
     if (entry.type === 'note' && entry.path) {
       const exists = state.mdFiles.includes(entry.path) || state.baseFiles.includes(entry.path);
       if (!exists) {
@@ -5811,6 +5815,38 @@
   // ============================================================
   // 10. 이벤트 바인딩
   // ============================================================
+  // 좌측 상단 아이콘 / 메인 타이틀 클릭 시 초기 화면(문서 미선택 상태)으로 이동
+  function goHome(options = {}) {
+    if (!state.activePath) {
+      closeDrawer();
+      return;
+    }
+    const prevPath = state.activePath;
+    closePropDrawer();
+    closeContextMenu();
+    state.activePath = null;
+    state.activeSha = null;
+    state.originalContent = '';
+    state.frontmatterEditingKey = null;
+    state.frontmatterAdding = false;
+    state.baseEditingCell = null;
+    state.kanbanDragState = null;
+    els.markdownEditor.value = '';
+    els.currentFileTitle.textContent = '문서를 선택하세요';
+    els.currentFilePath.textContent = '';
+    els.conflictBanner.classList.add('hidden');
+    renderFrontmatter(null);
+    if (!options.fromHistory) {
+      pushNavHistory({ type: 'home' });
+    }
+    saveLastScreen();
+    applyViewMode();
+    updateActiveFileTreeHighlight(prevPath);
+    closeDrawer();
+  }
+
+  els.btnGoHome?.addEventListener('click', () => goHome());
+
   // 드로어
   els.btnOpenDrawer.addEventListener('click', openDrawer);
   els.btnCloseDrawer.addEventListener('click', closeDrawer);
