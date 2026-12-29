@@ -43,6 +43,10 @@
     return getBaseName(path).replace(/\.md$/i, '');
   }
 
+  function isMdFile(path) {
+    return path.toLowerCase().endsWith('.md');
+  }
+
   function isBaseFile(path) {
     return /\.base\.json$/i.test(path);
   }
@@ -50,6 +54,27 @@
   function isHtmlFile(path) {
     return /\.html?$/i.test(path);
   }
+
+  function cssEscape(str) {
+    return (window.CSS && CSS.escape) ? CSS.escape(str) : String(str).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  }
+
+  function normalizeRepoInput(repo) {
+    return String(repo || '').trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/$/, '');
+  }
+
+  async function runWithConcurrency(items, limit, workerFn) {
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < items.length) {
+        const idx = cursor++;
+        if (await workerFn(items[idx], idx) === false) break;
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  }
+
+  const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/;
 
   function getBaseDisplayName(path) {
     return getBaseName(path).replace(/\.base\.json$/i, '');
@@ -300,7 +325,7 @@
   }
 
   // ============================================================
-  // 3. 앱 상태 관리
+  // 2. 앱 상태 관리
   // ============================================================
   const STORAGE_KEY = 'qoovault_config_v1';
   const APP_SETTINGS_KEY = 'qoovault_settings_v1';
@@ -329,8 +354,8 @@
     activePath: null,
     activeSha: null,
     originalContent: '',
-		originalContents: {}, // path -> 서버 원본 내용 (되돌리기 감지용)
-		pendingChanges: {},   // path -> { type: 'create'|'update'|'delete', content?, sha? }
+    originalContents: {}, // path -> 서버 원본 내용 (되돌리기 감지용)
+    pendingChanges: {},   // path -> { type: 'create'|'update'|'delete', content?, sha? }
     isDirty: false,
     viewMode: (isReadOnlyMobile() || window.innerWidth < 1024) ? 'preview' : 'split',
     searchQuery: '',
@@ -338,6 +363,8 @@
     confirmCallback: null,
     explorerModalCallback: null,
     contextMenuTargetEl: null,
+    currentContextMenu: null,
+    pendingUploadTarget: null,
     noteCache: {},        // path -> { sha, content, frontmatter, tags, links, body }
     cacheScope: null,     // 현재 메모리 noteCache가 속한 repo::branch
     isIndexing: false,
@@ -387,6 +414,11 @@
     }, 3200);
   }
 
+  function setModalOpen(modalEl, open) {
+    modalEl.classList.toggle('hidden', !open);
+    modalEl.classList.toggle('flex', open);
+  }
+
   function openConfirm({ title, message, okText = '확인', isDanger = false, onConfirm }) {
     els.confirmTitle.textContent = title;
     els.confirmMessage.textContent = message;
@@ -395,13 +427,11 @@
       ? 'px-4 py-1.5 text-xs font-medium rounded-lg bg-red-600 hover:bg-red-700 text-white transition'
       : 'px-4 py-1.5 text-xs font-medium rounded-lg bg-violet-600 hover:bg-violet-700 text-white transition';
     state.confirmCallback = onConfirm;
-    els.confirmModal.classList.remove('hidden');
-    els.confirmModal.classList.add('flex');
+    setModalOpen(els.confirmModal, true);
   }
 
   function closeConfirm() {
-    els.confirmModal.classList.add('hidden');
-    els.confirmModal.classList.remove('flex');
+    setModalOpen(els.confirmModal, false);
     state.confirmCallback = null;
   }
 
@@ -417,7 +447,7 @@
   }
 
   function openPropDrawer() {
-    if (!state.activePath || isBaseFile(state.activePath)) return;
+    if (!state.activePath || !isMdFile(state.activePath)) return;
     closeDrawer();
     state.propPanelOpen = true;
     els.propertiesPanel.classList.remove('translate-x-full');
@@ -525,7 +555,7 @@
   }
 
   async function testGitHubConnection(token, repo, branch) {
-    const cleanRepo = repo.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/$/, '');
+    const cleanRepo = normalizeRepoInput(repo);
     if (!cleanRepo || !cleanRepo.includes('/')) {
       throw new Error('저장소는 "owner/repo" 형식으로 입력해 주세요.');
     }
@@ -630,7 +660,7 @@
   function rebuildFileIndex(blobs) {
     state.files = blobs;
     state.mdFiles = blobs
-      .filter(b => b.path.toLowerCase().endsWith('.md'))
+      .filter(b => isMdFile(b.path))
       .map(b => b.path)
       .sort((a, b) => koCollator.compare(a, b));
     state.baseFiles = blobs
@@ -638,7 +668,7 @@
       .map(b => b.path)
       .sort((a, b) => koCollator.compare(a, b));
     state.otherFiles = blobs
-      .filter(b => !b.path.toLowerCase().endsWith('.md') && !isBaseFile(b.path))
+      .filter(b => !isMdFile(b.path) && !isBaseFile(b.path))
       .map(b => b.path)
       .sort((a, b) => koCollator.compare(a, b));
     state.assetMap = {};
@@ -713,7 +743,6 @@
     const remaining = targets.length - queue.length;
     state.isIndexing = true;
     let done = 0;
-    let cursor = 0;
     let rateLimited = false;
     const CONCURRENCY = 5;
 
@@ -723,9 +752,9 @@
     };
     setProgress();
 
-    async function worker() {
-      while (cursor < queue.length && !rateLimited) {
-        const path = queue[cursor++];
+    try {
+      await runWithConcurrency(queue, CONCURRENCY, async (path) => {
+        if (rateLimited) return false;
         try {
           const { content, sha } = await readNote(path);
           await indexNoteContent(path, content, sha, true);
@@ -738,11 +767,7 @@
           done++;
           setProgress();
         }
-      }
-    }
-
-    try {
-      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, () => worker()));
+      });
       renderBacklinks();
       if (state.searchQuery) renderFileTree();
       if (state.activePath && isBaseFile(state.activePath) && (state.viewMode === 'preview' || state.viewMode === 'split')) {
@@ -831,7 +856,7 @@
   // ============================================================
   function parseFrontmatter(raw) {
     const text = String(raw || '');
-    const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
+    const match = text.match(FRONTMATTER_RE);
     if (!match) return { data: null, body: text };
     const yamlStr = match[1];
     const body = match[2];
@@ -994,7 +1019,7 @@
       return { ok: false, reason: 'uncached' };
     }
 
-    const hadFrontmatter = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.test(raw);
+    const hadFrontmatter = FRONTMATTER_RE.test(raw);
     const eol = /\r\n/.test(raw) ? '\r\n' : '\n';
     const { data, body } = parseFrontmatter(raw);
     const nextData = {};
@@ -1426,6 +1451,39 @@
     none: 'object-none'
   };
   const BASE_IMAGE_FIT_CLASS_LIST = Object.values(BASE_IMAGE_FIT_CLASSES);
+
+  function normalizeImageFit(raw) {
+    const fit = String(raw || '').toLowerCase();
+    return Object.prototype.hasOwnProperty.call(BASE_IMAGE_FIT_CLASSES, fit) ? fit : 'cover';
+  }
+
+  function clampPositiveInt(raw, min, max, fallback = null) {
+    const s = String(raw ?? '').trim();
+    const n = Number(s);
+    if (s === '' || !Number.isFinite(n) || n <= 0) return fallback;
+    return Math.max(min, Math.min(max, Math.round(n)));
+  }
+
+  function getUncachedNoteCount() {
+    if (state.mode !== 'github') return 0;
+    return state.mdFiles.filter(p => !state.noteCache[p] && !state.pendingChanges[p]?.content).length;
+  }
+
+  function hasBacklinksFormula(baseConfig) {
+    return Boolean(baseConfig?.formulas
+      && Object.values(baseConfig.formulas).some(v => typeof v === 'string' && v.includes('backlinks')));
+  }
+
+  function getBaseCardVisuals(view) {
+    const cardFields = Array.isArray(view.order) ? view.order : [];
+    const cssRatio = view.imageAspectRatio ? `1 / ${view.imageAspectRatio}` : '1 / 1';
+    return {
+      showTitle: cardFields.includes('file.name') || cardFields.includes('file.basename'),
+      extraFields: cardFields.filter(c => c !== 'file.name' && c !== 'file.basename'),
+      imgBoxStyle: view.imageHeight ? `height: ${view.imageHeight}px;` : `aspect-ratio: ${cssRatio};`,
+      fitClass: BASE_IMAGE_FIT_CLASSES[normalizeImageFit(view.imageFit)]
+    };
+  }
 
   function stripYamlComment(line) {
     let inSingle = false, inDouble = false, escaped = false;
@@ -1978,10 +2036,6 @@
       const rawLimit = vo.limit ?? baseConfig?.limit ?? null;
       const limNum = Number(rawLimit);
       const ratioNum = Number(vo.imageAspectRatio);
-      const imgHNum = Number(vo.imageHeight);
-      const colWNum = Number(vo.columnWidth);
-      const cardSizeNum = Number(vo.cardSize);
-      const rawFit = String(vo.imageFit || '').toLowerCase();
       return {
         name: vo.name || `뷰 ${idx + 1}`,
         type: vo.type || 'table',
@@ -1991,11 +2045,11 @@
         groupBy: normalizeBaseGroupBy(vo.groupBy ?? vo.group_by ?? vo.groupby ?? baseConfig?.groupBy ?? baseConfig?.group_by ?? baseConfig?.groupby),
         groupOrder: Array.isArray(vo.groupOrder) ? vo.groupOrder.map(x => String(x).trim()).filter(Boolean) : [],
         image: typeof vo.image === 'string' && vo.image.trim() ? vo.image.trim() : null,
-        imageFit: ['contain', 'cover', 'fill', 'scale-down', 'none'].includes(rawFit) ? rawFit : 'cover',
+        imageFit: normalizeImageFit(vo.imageFit),
         imageAspectRatio: Number.isFinite(ratioNum) && ratioNum > 0 ? ratioNum : null,
-        imageHeight: Number.isFinite(imgHNum) && imgHNum > 0 ? Math.max(40, Math.min(800, Math.round(imgHNum))) : null,
-        columnWidth: Number.isFinite(colWNum) && colWNum > 0 ? Math.max(120, Math.min(600, colWNum)) : 260,
-        cardSize: Number.isFinite(cardSizeNum) && cardSizeNum > 0 ? Math.max(80, Math.min(600, cardSizeNum)) : 200,
+        imageHeight: clampPositiveInt(vo.imageHeight, 40, 800, null),
+        columnWidth: clampPositiveInt(vo.columnWidth, 120, 600, 260),
+        cardSize: clampPositiveInt(vo.cardSize, 80, 600, 200),
         limit: Number.isInteger(limNum) && limNum > 0 ? limNum : null,
         summaries: (vo.summaries && typeof vo.summaries === 'object') ? vo.summaries : null
       };
@@ -2251,9 +2305,7 @@
     const q = viewState.filterText.trim().toLowerCase();
     const rows = [];
     const discoveredKeys = new Set();
-    const hasFormulaBacklinks = baseConfig?.formulas
-      && Object.values(baseConfig.formulas).some(v => typeof v === 'string' && v.includes('backlinks'));
-    const backlinksMap = hasFormulaBacklinks ? buildBacklinksMap() : null;
+    const backlinksMap = hasBacklinksFormula(baseConfig) ? buildBacklinksMap() : null;
 
     for (const path of state.mdFiles) {
       if (state.pendingChanges[path]?.type === 'delete') continue;
@@ -2304,9 +2356,7 @@
       }
     }
 
-    const uncachedCount = state.mode === 'github'
-      ? state.mdFiles.filter(p => !state.noteCache[p] && !state.pendingChanges[p]?.content).length
-      : 0;
+    const uncachedCount = getUncachedNoteCount();
 
     const countLabel = view.limit && totalRows > displayRows.length
       ? `표시 ${displayRows.length} / 전체 ${totalRows}건`
@@ -2323,12 +2373,7 @@
       const orderCanonical = new Map();
       const groups = groupBaseRows(displayRows, view, orderCanonical);
       const canMoveKanban = !readOnly && Boolean(view.groupBy && !view.groupBy.property.startsWith('file.') && !view.groupBy.property.startsWith('formula.'));
-      const cardFields = Array.isArray(view.order) ? view.order : [];
-      const showTitle = cardFields.includes('file.name') || cardFields.includes('file.basename');
-      const extraFields = cardFields.filter(c => c !== 'file.name' && c !== 'file.basename');
-      const cssRatio = view.imageAspectRatio ? `1 / ${view.imageAspectRatio}` : '1 / 1';
-      const imgBoxStyle = view.imageHeight ? `height: ${view.imageHeight}px;` : `aspect-ratio: ${cssRatio};`;
-      const fitClass = BASE_IMAGE_FIT_CLASSES[view.imageFit] || 'object-cover';
+      const { showTitle, extraFields, imgBoxStyle, fitClass } = getBaseCardVisuals(view);
 
       const colsHtml = groups.length === 0
         ? `<div class="w-full py-8 text-center text-xs text-gray-400 dark:text-obsidian-muted">조건에 맞는 노트가 없습니다.</div>`
@@ -2389,12 +2434,7 @@
     }
 
     if (viewType === 'cards' || viewType === 'card') {
-      const cardFields = Array.isArray(view.order) ? view.order : [];
-      const showTitle = cardFields.includes('file.name') || cardFields.includes('file.basename');
-      const extraFields = cardFields.filter(c => c !== 'file.name' && c !== 'file.basename');
-      const cssRatio = view.imageAspectRatio ? `1 / ${view.imageAspectRatio}` : '1 / 1';
-      const imgBoxStyle = view.imageHeight ? `height: ${view.imageHeight}px;` : `aspect-ratio: ${cssRatio};`;
-      const fitClass = BASE_IMAGE_FIT_CLASSES[view.imageFit] || 'object-cover';
+      const { showTitle, extraFields, imgBoxStyle, fitClass } = getBaseCardVisuals(view);
       const compact = view.cardSize < 130;
 
       const renderCard = (r) => {
@@ -2565,20 +2605,16 @@
   function getEffectiveBaseView(view, viewState) {
     const draft = viewState?.showSettings ? viewState.guiDraft : null;
     if (!draft) return view;
-    const rawFit = String(draft.imageFit || '').toLowerCase();
-    const colWNum = Number(draft.columnWidth);
-    const cardSizeNum = Number(draft.cardSize);
     const ratioNum = Number(draft.imageAspectRatio);
-    const imgHNum = Number(draft.imageHeight);
     return {
       ...view,
       type: draft.type || view.type,
-      columnWidth: Number.isFinite(colWNum) && colWNum > 0 ? Math.max(120, Math.min(600, Math.round(colWNum))) : 260,
-      cardSize: Number.isFinite(cardSizeNum) && cardSizeNum > 0 ? Math.max(80, Math.min(600, Math.round(cardSizeNum))) : 200,
+      columnWidth: clampPositiveInt(draft.columnWidth, 120, 600, 260),
+      cardSize: clampPositiveInt(draft.cardSize, 80, 600, 200),
       image: String(draft.image || '').trim() || null,
-      imageFit: ['contain', 'cover', 'fill', 'scale-down', 'none'].includes(rawFit) ? rawFit : 'cover',
+      imageFit: normalizeImageFit(draft.imageFit),
       imageAspectRatio: draft.imageAspectRatio !== '' && Number.isFinite(ratioNum) && ratioNum > 0 ? ratioNum : null,
-      imageHeight: draft.imageHeight !== '' && Number.isFinite(imgHNum) && imgHNum > 0 ? Math.max(40, Math.min(800, Math.round(imgHNum))) : null
+      imageHeight: clampPositiveInt(draft.imageHeight, 40, 800, null)
     };
   }
 
@@ -2731,9 +2767,7 @@
   function collectFilteredBaseMeta(baseConfig, basePath, draft) {
     const globalFilterNode = serializeBaseFilterState(draft.globalFilter);
     const viewFilterNode = serializeBaseFilterState(draft.viewFilter);
-    const hasFormulaBacklinks = baseConfig?.formulas
-      && Object.values(baseConfig.formulas).some(v => typeof v === 'string' && v.includes('backlinks'));
-    const backlinksMap = hasFormulaBacklinks ? buildBacklinksMap() : null;
+    const backlinksMap = hasBacklinksFormula(baseConfig) ? buildBacklinksMap() : null;
 
     const matchedCtxs = [];
     const fmKeySet = new Set();
@@ -2798,9 +2832,7 @@
       groupValues.sort((a, b) => a.localeCompare(b, 'ko'));
     }
 
-    const uncachedCount = state.mode === 'github'
-      ? state.mdFiles.filter(p => !state.noteCache[p] && !state.pendingChanges[p]?.content).length
-      : 0;
+    const uncachedCount = getUncachedNoteCount();
 
     return {
       matchedCount: matchedCtxs.length,
@@ -3176,7 +3208,7 @@
         el.style.aspectRatio = cssRatio;
       }
     });
-    const nextFit = BASE_IMAGE_FIT_CLASSES[String(draft.imageFit || '').toLowerCase()] || 'object-cover';
+    const nextFit = BASE_IMAGE_FIT_CLASSES[normalizeImageFit(draft.imageFit)];
     host.querySelectorAll('img.base-kanban-img, img.base-card-img').forEach(img => {
       img.classList.remove(...BASE_IMAGE_FIT_CLASS_LIST);
       img.classList.add(nextFit);
@@ -3443,9 +3475,8 @@
 
     const dt = String(typeVal || 'table').toLowerCase();
     const setClamped = (key, raw, min, max) => {
-      const s = String(raw ?? '').trim();
-      const n = Number(s);
-      if (s !== '' && Number.isFinite(n) && n > 0) target[key] = Math.max(min, Math.min(max, Math.round(n)));
+      const val = clampPositiveInt(raw, min, max, null);
+      if (val !== null) target[key] = val;
       else delete target[key];
     };
     if (dt === 'kanban') {
@@ -3456,9 +3487,8 @@
     if (dt === 'kanban' || dt === 'cards' || dt === 'card') {
       const imgProp = String(draft.image || '').trim();
       if (imgProp) {
-        const rawFit = String(draft.imageFit || '').toLowerCase();
         target.image = imgProp;
-        target.imageFit = ['contain', 'cover', 'fill', 'scale-down', 'none'].includes(rawFit) ? rawFit : 'cover';
+        target.imageFit = normalizeImageFit(draft.imageFit);
         const ratioRaw = String(draft.imageAspectRatio ?? '').trim();
         const ratioNum = Number(ratioRaw);
         if (ratioRaw !== '' && Number.isFinite(ratioNum) && ratioNum > 0) {
@@ -3520,7 +3550,7 @@
 
   async function renderPreview(options = {}) {
     const myRenderSeq = ++state.renderSeq;
-    if (state.activePath && !state.activePath.toLowerCase().endsWith('.md') && !isBaseFile(state.activePath)) {
+    if (state.activePath && !isMdFile(state.activePath) && !isBaseFile(state.activePath)) {
       return;
     }
     const raw = els.markdownEditor.value;
@@ -3680,7 +3710,7 @@
       if (isHiddenExplorerFile(path)) return false;
       if (!q) return true;
       const isBase = isBaseFile(path);
-      const isOther = !path.toLowerCase().endsWith('.md') && !isBase;
+      const isOther = !isMdFile(path) && !isBase;
       const rec = getEffectiveNoteRecord(path);
       if (isTagQuery) {
         if (isBase || isOther) return false;
@@ -3784,9 +3814,8 @@
     }
     const ACTIVE_CLS = ['bg-violet-100', 'text-violet-800', 'dark:bg-violet-600/25', 'dark:text-violet-200', 'font-semibold'];
     const INACTIVE_CLS = ['text-gray-700', 'dark:text-obsidian-text', 'hover:bg-gray-100', 'dark:hover:bg-obsidian-surface'];
-    const esc = (p) => (window.CSS && CSS.escape) ? CSS.escape(p) : p.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
     if (prevPath) {
-      const oldBtn = els.fileTree.querySelector(`button[data-file-path="${esc(prevPath)}"]`);
+      const oldBtn = els.fileTree.querySelector(`button[data-file-path="${cssEscape(prevPath)}"]`);
       if (oldBtn) {
         oldBtn.classList.remove(...ACTIVE_CLS);
         oldBtn.classList.add(...INACTIVE_CLS);
@@ -3798,7 +3827,7 @@
       });
     }
     if (state.activePath) {
-      const newBtn = els.fileTree.querySelector(`button[data-file-path="${esc(state.activePath)}"]`);
+      const newBtn = els.fileTree.querySelector(`button[data-file-path="${cssEscape(state.activePath)}"]`);
       if (newBtn) {
         newBtn.classList.remove(...INACTIVE_CLS);
         newBtn.classList.add(...ACTIVE_CLS);
@@ -3815,13 +3844,13 @@
   // 8. 노트 열기, 저장, 생성, 삭제 & 뷰 모드 전환
   // ============================================================
   function updateDirtyState() {
-		const count = Object.keys(state.pendingChanges).length;
-		const hasChanges = count > 0;
-		state.isDirty = hasChanges;
-		els.dirtyDot.classList.toggle('hidden', !hasChanges);
-		els.btnSave.disabled = !hasChanges;
-		const labelEl = els.btnSave.querySelector('span');
-		if (labelEl) labelEl.textContent = hasChanges ? `저장 (${count})` : '저장';
+    const count = Object.keys(state.pendingChanges).length;
+    const hasChanges = count > 0;
+    state.isDirty = hasChanges;
+    els.dirtyDot.classList.toggle('hidden', !hasChanges);
+    els.btnSave.disabled = !hasChanges;
+    const labelEl = els.btnSave.querySelector('span');
+    if (labelEl) labelEl.textContent = hasChanges ? `저장 (${count})` : '저장';
   }
 
   function applyMobileReadOnlyState() {
@@ -4121,28 +4150,22 @@
     // 4) create/update Blob 병렬 생성 (동시성 5)
     const blobResults = new Map();
     const writeEntries = entries.filter(([, c]) => c.type === 'create' || c.type === 'update');
-    let cursor = 0;
-    const CONCURRENCY = 5;
-    async function blobWorker() {
-      while (cursor < writeEntries.length) {
-        const [path, change] = writeEntries[cursor++];
-        const blobRes = await githubFetch(`/repos/${repo}/git/blobs`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            content: change.content,
-            encoding: change.isBase64 ? 'base64' : 'utf-8'
-          })
-        });
-        if (!blobRes.ok) {
-          const errText = await blobRes.text();
-          throw new Error(`Blob 생성 실패 (${path}, ${blobRes.status}): ${errText.slice(0, 100)}`);
-        }
-        const blobData = await blobRes.json();
-        blobResults.set(path, blobData.sha);
+    await runWithConcurrency(writeEntries, 5, async ([path, change]) => {
+      const blobRes = await githubFetch(`/repos/${repo}/git/blobs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          content: change.content,
+          encoding: change.isBase64 ? 'base64' : 'utf-8'
+        })
+      });
+      if (!blobRes.ok) {
+        const errText = await blobRes.text();
+        throw new Error(`Blob 생성 실패 (${path}, ${blobRes.status}): ${errText.slice(0, 100)}`);
       }
-    }
-    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, writeEntries.length) }, () => blobWorker()));
+      const blobData = await blobRes.json();
+      blobResults.set(path, blobData.sha);
+    });
 
     // 5) Tree 항목 구성 (delete는 sha: null)
     const treeItems = [];
@@ -4298,13 +4321,11 @@
     ).join('');
     els.conflictLocalView.innerHTML = renderPlain(info.localContent);
     els.conflictRemoteView.innerHTML = renderPlain(info.remoteContent);
-    els.conflictModal.classList.remove('hidden');
-    els.conflictModal.classList.add('flex');
+    setModalOpen(els.conflictModal, true);
   }
 
   function closeConflictModal() {
-    els.conflictModal.classList.add('hidden');
-    els.conflictModal.classList.remove('flex');
+    setModalOpen(els.conflictModal, false);
   }
 
   async function resolveConflictUseRemote(targetPath) {
@@ -4339,7 +4360,7 @@
       const res = await saveNoteToRemote(info.path, info.localContent, info.remoteSha, Boolean(info.deletedRemotely));
       if (res.conflict) {
         const latest = await readNote(info.path, true);
-        state.conflictInfo = { ...info, remoteContent: latest.content, remoteSha: latest.sha };
+        state.conflictInfo = { ...info, remoteContent: latest.content, remoteSha: latest.sha, deletedRemotely: false };
         openConflictModal();
         showToast('원격 파일이 다시 변경되었습니다. 최신 비교 내용을 확인해 주세요.', 'warning');
         return;
@@ -4411,6 +4432,10 @@
     state.activePath = path;
     state.activeSha = null;
     state.originalContent = '';
+    state.frontmatterEditingKey = null;
+    state.frontmatterAdding = false;
+    state.baseEditingCell = null;
+    state.kanbanDragState = null;
     els.markdownEditor.value = template;
     els.currentFileTitle.textContent = finalName;
     els.currentFilePath.textContent = path;
@@ -4764,30 +4789,18 @@
       return out;
     };
 
-    let inFence = false;
-    let fenceChar = '';
-    let fenceLen = 0;
+    let fence = null;
     const outLines = lines.map((line, idx) => {
       if (idx <= fmEndLine) {
         if (idx === 0 || idx === fmEndLine || line.trimStart().startsWith('#')) return line;
         return replaceInLine(line);
       }
-      const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
-      if (fenceMatch) {
-        const marker = fenceMatch[1];
-        const rest = line.slice(fenceMatch[0].length);
-        if (!inFence) {
-          inFence = true;
-          fenceChar = marker[0];
-          fenceLen = marker.length;
-        } else if (marker[0] === fenceChar && marker.length >= fenceLen && /^\s*$/.test(rest)) {
-          inFence = false;
-          fenceChar = '';
-          fenceLen = 0;
-        }
+      const fs = updateFenceState(line, fence);
+      if (fs.matched) {
+        fence = fs.fence;
         return line;
       }
-      if (inFence) return line;
+      if (fence) return line;
       return replaceInLine(line);
     });
 
@@ -4942,8 +4955,7 @@
     els.newNoteFolder.value = folder;
     els.newNoteName.value = '';
     populateTemplateSelect();
-    els.newNoteModal.classList.remove('hidden');
-    els.newNoteModal.classList.add('flex');
+    setModalOpen(els.newNoteModal, true);
     setTimeout(() => els.newNoteName.focus(), 50);
   }
 
@@ -5007,8 +5019,7 @@
     }
 
     state.explorerModalCallback = onConfirm;
-    els.explorerModal.classList.remove('hidden');
-    els.explorerModal.classList.add('flex');
+    setModalOpen(els.explorerModal, true);
     setTimeout(() => {
       els.explorerModalInput.focus();
       els.explorerModalInput.select();
@@ -5016,8 +5027,7 @@
   }
 
   function closeExplorerModal() {
-    els.explorerModal.classList.add('hidden');
-    els.explorerModal.classList.remove('flex');
+    setModalOpen(els.explorerModal, false);
     state.explorerModalCallback = null;
   }
 
@@ -5087,6 +5097,10 @@
         state.activePath = path;
         state.activeSha = null;
         state.originalContent = '';
+        state.frontmatterEditingKey = null;
+        state.frontmatterAdding = false;
+        state.baseEditingCell = null;
+        state.kanbanDragState = null;
         closePropDrawer();
         els.markdownEditor.value = content;
         els.currentFileTitle.textContent = getBaseDisplayName(path);
@@ -5374,9 +5388,8 @@
     renderFileTree();
     if (window.innerWidth < 768) openDrawer();
 
-    const esc = (p) => (window.CSS && CSS.escape) ? CSS.escape(p) : p.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
     requestAnimationFrame(() => {
-      const targetEl = els.fileTree.querySelector(`button[data-file-path="${esc(path)}"]`);
+      const targetEl = els.fileTree.querySelector(`button[data-file-path="${cssEscape(path)}"]`);
       if (!targetEl) return;
       targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
       targetEl.classList.add('ring-2', 'ring-violet-500');
@@ -5393,14 +5406,12 @@
     }
   }
 
-  let currentContextMenu = null;
-
   function openContextMenu(clientX, clientY, type, targetPath, targetEl = null) {
     if (state.mode === 'none') return;
     const readOnly = isReadOnlyMobile();
     if (readOnly && type !== 'file') return;
     closeContextMenu();
-    currentContextMenu = { type, targetPath };
+    state.currentContextMenu = { type, targetPath };
     if (targetEl) {
       state.contextMenuTargetEl = targetEl;
       targetEl.classList.add('ring-1', 'ring-violet-500/60', 'bg-violet-50/70', 'dark:bg-violet-600/15');
@@ -5473,8 +5484,6 @@
     els.contextMenu.style.top = `${top}px`;
   }
 
-  let pendingUploadTarget = null; // { mode: 'folder' | 'replace', targetPath: string }
-
   function readFileAsBase64(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -5523,15 +5532,15 @@
 
   function triggerFileUpload(mode, targetPath) {
     if (state.mode === 'none' || isReadOnlyMobile()) return;
-    pendingUploadTarget = { mode, targetPath: targetPath || '' };
+    state.pendingUploadTarget = { mode, targetPath: targetPath || '' };
     els.fileUploadInput.multiple = mode !== 'replace';
     els.fileUploadInput.value = '';
     els.fileUploadInput.click();
   }
 
   async function handleFileUploadInput(fileList) {
-    const target = pendingUploadTarget;
-    pendingUploadTarget = null;
+    const target = state.pendingUploadTarget;
+    state.pendingUploadTarget = null;
     const files = Array.from(fileList || []);
     if (!target || files.length === 0) return;
 
@@ -5595,7 +5604,7 @@
   }
 
   function executeContextAction(action) {
-    const ctx = currentContextMenu;
+    const ctx = state.currentContextMenu;
     closeContextMenu();
     if (!ctx) return;
     const { targetPath } = ctx;
@@ -5635,43 +5644,28 @@
   }
 
   // ============================================================
-  // 9. 설정 & 데모 모드 초기화
+  // 9. 설정 및 세션 복원
   // ============================================================
-  function loadSavedConfig() {
+  function loadJsonStorage(key) {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return null;
-      return JSON.parse(raw);
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
     }
   }
+
+  const loadSavedConfig = () => loadJsonStorage(STORAGE_KEY);
+  const loadAppSettings = () => loadJsonStorage(APP_SETTINGS_KEY);
+  const loadLastScreen = () => loadJsonStorage(LAST_SCREEN_KEY);
 
   function saveConfigToStorage(cfg) {
     const gitOnly = { token: cfg.token, repo: cfg.repo, branch: cfg.branch };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(gitOnly));
   }
 
-  function loadAppSettings() {
-    try {
-      const raw = localStorage.getItem(APP_SETTINGS_KEY);
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  }
-
   function saveAppSettings() {
     localStorage.setItem(APP_SETTINGS_KEY, JSON.stringify(state.settings));
-  }
-
-  function loadLastScreen() {
-    try {
-      const raw = localStorage.getItem(LAST_SCREEN_KEY);
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
   }
 
   function saveLastScreen() {
@@ -5720,13 +5714,11 @@
     els.inputBranch.value = state.config.branch || 'main';
     els.inputTemplateFolder.value = state.settings.templateFolder || DEFAULT_TEMPLATE_FOLDER;
     els.testResultBox.classList.add('hidden');
-    els.settingsModal.classList.remove('hidden');
-    els.settingsModal.classList.add('flex');
+    setModalOpen(els.settingsModal, true);
   }
 
   function closeSettingsModal() {
-    els.settingsModal.classList.add('hidden');
-    els.settingsModal.classList.remove('flex');
+    setModalOpen(els.settingsModal, false);
   }
 
   // ============================================================
@@ -6319,7 +6311,7 @@
       if (!isReadOnlyMobile() && e.target.closest('button[data-base-gui-cancel]')) {
         viewState.showSettings = false;
         viewState.guiDraft = null;
-			renderPreview({ skipBacklinks: true });
+        renderPreview({ skipBacklinks: true });
         return;
       }
       if (!isReadOnlyMobile() && e.target.closest('button[data-base-gui-apply]')) {
@@ -6793,7 +6785,7 @@
 
   els.btnSaveSettings.addEventListener('click', async () => {
     const token = els.inputToken.value.trim();
-    const repo = (els.inputRepo.value.trim() || DEFAULT_REPO).replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/$/, '');
+    const repo = normalizeRepoInput(els.inputRepo.value || DEFAULT_REPO);
     const branch = els.inputBranch.value.trim() || 'main';
     const normTpl = normalizeTargetFolder(els.inputTemplateFolder.value);
     if (!normTpl.ok) {
@@ -6841,10 +6833,7 @@
   });
 
   // 새 노트 모달
-  const closeNewNote = () => {
-    els.newNoteModal.classList.add('hidden');
-    els.newNoteModal.classList.remove('flex');
-  };
+  const closeNewNote = () => setModalOpen(els.newNoteModal, false);
   els.btnCloseNewNote.addEventListener('click', closeNewNote);
   els.btnCancelNewNote.addEventListener('click', closeNewNote);
   els.btnConfirmNewNote.addEventListener('click', async () => {
@@ -7148,7 +7137,7 @@
   applyTheme(state.settings.theme);
 
   if (saved && saved.repo) {
-    state.config = { token: '', repo: '', branch: 'main', templateFolder: state.settings.templateFolder, ...saved };
+    state.config = { token: '', repo: '', branch: 'main', ...saved };
     state.mode = 'github';
     loadVaultTree({ restoreLast: true });
     if (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
