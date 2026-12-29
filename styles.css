@@ -298,7 +298,7 @@ html:not(.dark) .md-preview a.wikilink-missing:hover {
 /* 속성이 있을 때만 속성 박스와 본문 사이에 백링크와 동일한 구분선 표시 */
 #frontmatterContainer:not(.hidden) + #markdownPreview {
   margin-top: 1.25rem;
-  padding-top: 1.25rem;
+  padding-top: 1.6em;
   border-top: 1px solid #e5e7eb;
 }
 html.dark #frontmatterContainer:not(.hidden) + #markdownPreview {
@@ -337,6 +337,6 @@ html.dark #frontmatterContainer:not(.hidden) + #markdownPreview {
   }
   #frontmatterContainer:not(.hidden) + #markdownPreview {
     margin-top: 1rem;
-    padding-top: 1rem;
+    padding-top: 1.6em;
   }
 }
