@@ -3570,6 +3570,82 @@
     return out.join('\n');
   }
 
+  const CALLOUT_HEADER_RE = /^\s*\[!([a-zA-Z0-9_-]+)\]([+-]?)(?:[ \t]+((?:(?!<br\s*\/?>)[^\r\n])+?))?(?:<br\s*\/?>\s*|\r?\n|$)/i;
+
+  const CALLOUT_META = {
+    note: { color: 'blue', icon: '📝' },
+    abstract: { color: 'cyan', icon: '📋' },
+    summary: { color: 'cyan', icon: '📋' },
+    tldr: { color: 'cyan', icon: '📋' },
+    info: { color: 'blue', icon: 'ℹ️' },
+    todo: { color: 'blue', icon: '☑️' },
+    tip: { color: 'cyan', icon: '💡' },
+    hint: { color: 'cyan', icon: '💡' },
+    important: { color: 'cyan', icon: '💡' },
+    success: { color: 'green', icon: '✅' },
+    check: { color: 'green', icon: '✅' },
+    done: { color: 'green', icon: '✅' },
+    question: { color: 'amber', icon: '❓' },
+    help: { color: 'amber', icon: '❓' },
+    faq: { color: 'amber', icon: '❓' },
+    warning: { color: 'amber', icon: '⚠️' },
+    caution: { color: 'amber', icon: '⚠️' },
+    attention: { color: 'amber', icon: '⚠️' },
+    failure: { color: 'red', icon: '❌' },
+    fail: { color: 'red', icon: '❌' },
+    missing: { color: 'red', icon: '❌' },
+    danger: { color: 'red', icon: '⚡' },
+    error: { color: 'red', icon: '⚡' },
+    bug: { color: 'red', icon: '🐛' },
+    example: { color: 'violet', icon: '📌' },
+    quote: { color: 'gray', icon: '💬' },
+    cite: { color: 'gray', icon: '💬' }
+  };
+
+  function transformCallouts(container) {
+    if (!container) return;
+    const blocks = [...container.querySelectorAll('blockquote')].reverse();
+    for (const bq of blocks) {
+      const firstP = bq.firstElementChild;
+      if (!firstP || firstP.tagName !== 'P') continue;
+      const m = firstP.innerHTML.match(CALLOUT_HEADER_RE);
+      if (!m) continue;
+
+      const type = m[1].toLowerCase();
+      const fold = m[2]; // '+', '-', ''
+      const meta = CALLOUT_META[type] || { color: 'violet', icon: '📌' };
+      const defaultTitle = m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase();
+      const titleHtml = (m[3] || '').trim() || escapeHtml(defaultTitle);
+
+      const restHtml = firstP.innerHTML.slice(m[0].length).trim();
+      if (restHtml) firstP.innerHTML = restHtml;
+      else firstP.remove();
+
+      const isFoldable = fold === '+' || fold === '-';
+      const el = document.createElement(isFoldable ? 'details' : 'div');
+      el.className = 'callout';
+      el.dataset.callout = type;
+      el.dataset.calloutColor = meta.color;
+      if (fold === '+') el.open = true;
+
+      const header = document.createElement(isFoldable ? 'summary' : 'div');
+      header.className = 'callout-title';
+      header.innerHTML =
+        `<span class="callout-icon" aria-hidden="true">${meta.icon}</span>` +
+        `<span class="callout-title-inner">${titleHtml}</span>` +
+        (isFoldable ? '<span class="callout-fold" aria-hidden="true">›</span>' : '');
+      el.appendChild(header);
+
+      if (bq.childNodes.length > 0) {
+        const content = document.createElement('div');
+        content.className = 'callout-content';
+        while (bq.firstChild) content.appendChild(bq.firstChild);
+        el.appendChild(content);
+      }
+      bq.replaceWith(el);
+    }
+  }
+
   async function renderPreview(options = {}) {
     const myRenderSeq = ++state.renderSeq;
     if (state.activePath && !isMdFile(state.activePath) && !isBaseFile(state.activePath)) {
@@ -3619,6 +3695,7 @@
       html = simpleMarkdownFallback(processed);
     }
     els.markdownPreview.innerHTML = html;
+    transformCallouts(els.markdownPreview);
 
     // 마크다운 표를 가로 스크롤 래퍼로 감싸기 (모바일·1024px 분할 뷰 대응)
     els.markdownPreview.querySelectorAll('table:not(.base-view-table)').forEach((tbl) => {
