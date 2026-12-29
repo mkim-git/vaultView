@@ -31,7 +31,7 @@ html, body {
   word-break: keep-all;
   overflow-wrap: break-word;
 }
-.md-preview > :first-child {
+#frontmatterContainer.hidden + .md-preview > :first-child {
   margin-top: 0;
 }
 .md-preview :is(h1, h2, h3, h4, h5, h6) {
@@ -298,8 +298,13 @@ html:not(.dark) .md-preview a.wikilink-missing:hover {
 /* 속성이 있을 때만 속성 박스와 본문 사이에 백링크와 동일한 구분선 표시 */
 #frontmatterContainer:not(.hidden) + #markdownPreview {
   margin-top: 1.25rem;
-  padding-top: 1.6em;
+  padding-top: 0;
   border-top: 1px solid #e5e7eb;
+}
+#frontmatterContainer:not(.hidden) + #markdownPreview::before {
+  content: "";
+  display: block;
+  margin-bottom: 1.6em;
 }
 html.dark #frontmatterContainer:not(.hidden) + #markdownPreview {
   border-top-color: #333333;
@@ -337,6 +342,6 @@ html.dark #frontmatterContainer:not(.hidden) + #markdownPreview {
   }
   #frontmatterContainer:not(.hidden) + #markdownPreview {
     margin-top: 1rem;
-    padding-top: 1.6em;
+    padding-top: 0;
   }
 }
