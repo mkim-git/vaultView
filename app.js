@@ -3952,6 +3952,62 @@
     if (els.htmlPreviewFrame) els.htmlPreviewFrame.src = 'about:blank';
   }
 
+  function isMobileOrPwa() {
+    const isStandalonePwa =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      window.navigator.standalone === true;
+    return isReadOnlyMobile() || isStandalonePwa;
+  }
+
+  async function renderPdfWithPdfJs(url, container, fileName, expectedOpenSeq) {
+    if (!window.pdfjsLib) {
+      throw new Error('PDF.js 라이브러리를 불러오지 못했습니다.');
+    }
+
+    container.innerHTML = `
+      <div class="rounded-xl border border-gray-200 dark:border-obsidian-border bg-white dark:bg-obsidian-surface overflow-hidden">
+        <div class="px-3 py-2 border-b border-gray-200 dark:border-obsidian-border flex items-center justify-between gap-2 text-xs">
+          <span data-pdf-status class="text-gray-500 dark:text-obsidian-muted truncate">PDF 불러오는 중...</span>
+          <a href="${escapeHtml(url)}" download="${escapeHtml(fileName)}"
+            class="shrink-0 px-2.5 py-1 rounded-md border border-gray-300 dark:border-obsidian-border hover:bg-gray-100 dark:hover:bg-white/10 transition">다운로드</a>
+        </div>
+        <div data-pdf-pages class="p-3 sm:p-4 max-h-[72dvh] overflow-y-auto bg-gray-100 dark:bg-obsidian-bg flex flex-col items-center gap-3"></div>
+      </div>
+    `;
+
+    const statusEl = container.querySelector('[data-pdf-status]');
+    const pagesEl = container.querySelector('[data-pdf-pages]');
+
+    const pdf = await window.pdfjsLib.getDocument(url).promise;
+    if (expectedOpenSeq !== state.openSeq || !pagesEl.isConnected) return;
+
+    statusEl.textContent = `${fileName} · 총 ${pdf.numPages}페이지`;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const targetWidth = Math.max(240, pagesEl.clientWidth - 24);
+
+    for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+      if (expectedOpenSeq !== state.openSeq || !pagesEl.isConnected) return;
+      const page = await pdf.getPage(pageNum);
+      const baseViewport = page.getViewport({ scale: 1 });
+      const scale = targetWidth / baseViewport.width;
+      const viewport = page.getViewport({ scale });
+
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.floor(viewport.width * dpr);
+      canvas.height = Math.floor(viewport.height * dpr);
+      canvas.style.width = `${Math.floor(viewport.width)}px`;
+      canvas.style.height = 'auto';
+      canvas.className = 'max-w-full rounded-lg shadow-sm bg-white';
+
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      pagesEl.appendChild(canvas);
+
+      await page.render({ canvasContext: ctx, viewport }).promise;
+    }
+  }
+
   async function openHtmlPreview(filePath) {
     if (!('serviceWorker' in navigator)) {
       showToast('이 브라우저는 Service Worker를 지원하지 않습니다.', 'error');
@@ -3961,10 +4017,21 @@
       showToast('HTML 미리보기는 https:// 환경에서만 동작합니다.', 'warning');
       return;
     }
+    const openInNewTab = !isMobileOrPwa();
+    const popup = openInNewTab ? window.open('about:blank', '_blank') : null;
     try {
       const reg = await syncServiceWorkerConfig();
       if (!reg) throw new Error('GitHub 연동 정보가 없습니다.');
       const previewUrl = `${reg.scope}__preview__/${encodeGitHubPath(filePath)}`;
+      if (openInNewTab) {
+        if (popup) {
+          popup.opener = null;
+          popup.location.href = previewUrl;
+          closeDrawer();
+          return;
+        }
+        showToast('팝업이 차단되어 모달로 엽니다.', 'warning');
+      }
       els.htmlPreviewTitle.textContent = getBaseName(filePath);
       els.htmlPreviewPath.textContent = filePath;
       if (els.btnOpenHtmlExternal) els.btnOpenHtmlExternal.href = previewUrl;
@@ -3972,6 +4039,7 @@
       setModalOpen(els.htmlPreviewModal, true);
       closeDrawer();
     } catch (err) {
+      popup?.close();
       closeHtmlPreview();
       showToast(`HTML 열기 실패: ${err.message}`, 'error');
     }
@@ -4004,7 +4072,19 @@
         els.frontmatterContainer.classList.add('hidden');
         els.backlinksContainer.classList.remove('hidden');
         if (ext === 'pdf') {
-          els.markdownPreview.innerHTML = `<iframe src="${escapeHtml(url)}" class="w-full h-[72dvh] min-h-[260px] rounded-xl border border-gray-200 dark:border-obsidian-border bg-white"></iframe>`;
+          if (isMobileOrPwa()) {
+            renderPdfWithPdfJs(url, els.markdownPreview, getBaseName(path), myOpenSeq).catch((err) => {
+              if (myOpenSeq !== state.openSeq) return;
+              els.markdownPreview.innerHTML = `<div class="p-8 text-center rounded-xl border border-gray-200 dark:border-obsidian-border bg-white dark:bg-obsidian-surface space-y-3">
+                <div class="text-4xl">📄</div>
+                <div class="text-sm font-semibold">${escapeHtml(getBaseName(path))}</div>
+                <p class="text-xs text-red-500">PDF 미리보기 실패: ${escapeHtml(err.message)}</p>
+                <a href="${escapeHtml(url)}" download="${escapeHtml(getBaseName(path))}" class="inline-block px-4 py-2 text-xs font-medium rounded-lg bg-violet-600 hover:bg-violet-700 text-white transition">다운로드</a>
+              </div>`;
+            });
+          } else {
+            els.markdownPreview.innerHTML = `<iframe src="${escapeHtml(url)}" class="w-full h-[72dvh] min-h-[260px] rounded-xl border border-gray-200 dark:border-obsidian-border bg-white"></iframe>`;
+          }
         } else if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(ext)) {
           els.markdownPreview.innerHTML = `<div class="flex justify-center"><img src="${escapeHtml(url)}" alt="${escapeHtml(getBaseName(path))}" class="max-w-full max-h-[72dvh] h-auto object-contain rounded-xl shadow-sm" /></div>`;
         } else {
