@@ -246,7 +246,6 @@ body {
   padding: 0.9em 1.05em;
   border-radius: 0.6rem;
   overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
   background: #141414;
   color: #e5e7eb;
   border: 1px solid rgba(136, 136, 136, 0.2);
@@ -282,7 +281,6 @@ body {
 .md-preview .md-table-wrap {
   width: 100%;
   overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
   margin: 1em 0;
 }
 
@@ -429,17 +427,6 @@ html:not(.dark) .md-preview a.wikilink-missing:hover {
   resize: none;
 }
 
-/* 모바일/터치 기기 입력창 포커스 시 iOS 자동 확대 방지 (가로 모드 포함) */
-@media (max-width: 639px),
-(hover: none) and (pointer: coarse) {
-
-  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-  select,
-  textarea {
-    font-size: 16px !important;
-  }
-}
-
 /* 토스트 애니메이션 */
 @keyframes slideInToast {
   from {
@@ -476,7 +463,6 @@ html.dark #frontmatterContainer:not(.hidden)+#markdownPreview {
 
 /* 멀티 탭 바 가로 스크롤 */
 .tab-bar-scroll {
-  -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
   scrollbar-color: rgba(136, 136, 136, 0.3) transparent;
 }
@@ -486,9 +472,46 @@ html.dark #frontmatterContainer:not(.hidden)+#markdownPreview {
 }
 
 .tab-item {
+  position: relative;
   flex: 0 0 auto;
   min-width: 88px;
   max-width: 200px;
+}
+
+/* 비활성 탭 사이 세로 구분선 (높이 50%, 1px) */
+.tab-item::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1px;
+  height: 50%;
+  background-color: rgba(0, 0, 0, 0.14);
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+html.dark .tab-item::after {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+
+/* 마지막 탭, 활성 탭, 호버 탭 및 그 바로 앞 탭의 구분선 숨김 */
+.tab-item:last-child::after,
+.tab-item[aria-selected="true"]::after,
+.tab-item:has(+ .tab-item[aria-selected="true"])::after,
+.tab-item:hover::after,
+.tab-item:has(+ .tab-item:hover)::after {
+  opacity: 0;
+}
+
+/* 비활성 탭 호버 시 배경 강조 */
+.tab-item[aria-selected="false"]:hover {
+  background-color: rgba(0, 0, 0, 0.06);
+}
+
+html.dark .tab-item[aria-selected="false"]:hover {
+  background-color: rgba(255, 255, 255, 0.08);
 }
 
 #btnNewTab {

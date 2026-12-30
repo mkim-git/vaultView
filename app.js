@@ -484,7 +484,7 @@
     if (matches.length === 0) return null;
     return matches.reduce((latest, t) => ((t.lastActiveAt || 0) > (latest.lastActiveAt || 0) ? t : latest));
   };
-  const isNewTabClick = (e) => Boolean(e.ctrlKey || e.metaKey || e.button === 1);
+  const isNewTabClick = (e) => Boolean(e.ctrlKey || e.button === 1);
 
   function getTabDisplayTitle(path) {
     if (!path) return '새 탭';
@@ -886,9 +886,13 @@
     }
   }
 
-  function updateFileCountLabel() {
+  function getFileCountText() {
     const basePart = state.baseFiles.length > 0 ? ` · DB ${state.baseFiles.length}개` : '';
-    els.noteCountLabel.textContent = `노트 ${state.mdFiles.length}개${basePart}`;
+    return `노트 ${state.mdFiles.length}개${basePart}`;
+  }
+
+  function updateFileCountLabel() {
+    updateIndexStatusUI();
   }
 
   function invalidateBacklinksCache() {
@@ -990,10 +994,14 @@
     const isFullyIndexed = total > 0 && cachedCount >= total;
     const btn = els.btnIndexVault;
     if (!btn) return;
-    btn.textContent = isFullyIndexed ? '인덱싱 완료' : '전체 인덱싱';
-    btn.className = `inline-flex items-center h-6 leading-none translate-y-[1px] ${isFullyIndexed
-      ? 'text-violet-600 dark:text-violet-400'
-      : 'text-amber-600 dark:text-amber-400'
+    const needsIndex = total > 0 && !isFullyIndexed;
+    btn.textContent = needsIndex ? '전체 인덱싱' : getFileCountText();
+    btn.title = needsIndex
+      ? `미캐싱 노트 ${total - cachedCount}개 — 클릭하여 전체 인덱싱`
+      : (isFullyIndexed ? '인덱싱 완료 (클릭하여 다시 확인)' : '클릭하여 전체 인덱싱');
+    btn.className = `inline-flex items-center leading-normal ${needsIndex
+      ? 'text-amber-600 dark:text-amber-400'
+      : 'text-gray-500 dark:text-obsidian-muted'
       } hover:underline disabled:opacity-60 disabled:no-underline transition`;
   }
 
@@ -1024,7 +1032,7 @@
 
     const setProgress = () => {
       els.btnIndexVault.textContent = `인덱싱 중... (${done}/${queue.length})`;
-      els.btnIndexVault.className = 'inline-flex items-center h-6 leading-none translate-y-[1px] text-emerald-600 dark:text-emerald-400 disabled:opacity-80 disabled:no-underline transition';
+      els.btnIndexVault.className = 'inline-flex items-center leading-normal text-emerald-600 dark:text-emerald-400 disabled:opacity-80 disabled:no-underline transition';
     };
     setProgress();
 
@@ -3657,7 +3665,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2">${tabsHtml}</div>
           <div class="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
-            ${!viewState.showYaml ? `<input type="text" data-base-filter-input value="${escapeHtml(viewState.filterText)}" placeholder="결과 내 검색..." class="flex-1 min-w-[140px] sm:flex-none sm:w-44 px-2.5 py-1 text-base sm:text-xs rounded-lg bg-gray-100 dark:bg-obsidian-bg border border-gray-200 dark:border-obsidian-border focus:outline-none focus:border-violet-500" />` : ''}
+            ${!viewState.showYaml ? `<input type="text" data-base-filter-input value="${escapeHtml(viewState.filterText)}" placeholder="결과 내 검색..." class="flex-1 min-w-[140px] sm:flex-none sm:w-44 px-2.5 py-1 text-[13px] sm:text-xs rounded-lg bg-gray-100 dark:bg-obsidian-bg border border-gray-200 dark:border-obsidian-border focus:outline-none focus:border-violet-500" />` : ''}
             ${!readOnly && viewState.showYaml ? `<button type="button" data-base-format-json class="shrink-0 whitespace-nowrap px-2.5 py-1 text-xs font-medium rounded-lg border border-gray-300 dark:border-obsidian-border hover:bg-gray-100 dark:hover:bg-white/10 transition">JSON 정리</button>` : ''}
             ${!readOnly ? `<button type="button" data-base-toggle-settings class="shrink-0 whitespace-nowrap px-2.5 py-1 text-xs font-medium rounded-lg border ${viewState.showSettings ? 'border-violet-500 text-violet-600 dark:text-violet-300' : 'border-gray-300 dark:border-obsidian-border'} hover:bg-gray-100 dark:hover:bg-white/10 transition">뷰 설정</button>` : ''}
             ${!readOnly ? `<button type="button" data-base-toggle-yaml class="shrink-0 whitespace-nowrap px-2.5 py-1 text-xs font-medium rounded-lg border border-gray-300 dark:border-obsidian-border hover:bg-gray-100 dark:hover:bg-white/10 transition">${viewState.showYaml ? (isKanban ? '칸반 보기' : isCards ? '카드 보기' : '테이블 보기') : 'JSON 보기'}</button>` : ''}
@@ -4307,9 +4315,7 @@
   }
 
   function isMobileOrPwa() {
-    const isStandalonePwa =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      window.navigator.standalone === true;
+    const isStandalonePwa = window.matchMedia('(display-mode: standalone)').matches;
     return isReadOnlyMobile() || isStandalonePwa;
   }
 
@@ -6243,10 +6249,8 @@
       const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
-        const sha = String(data.commit || data.sha || '').slice(0, 7);
-        const ver = data.version ? `v${String(data.version).replace(/^v/i, '')}` : '';
         const time = formatCommitTime(data.date || data.updatedAt);
-        const text = [ver, sha].filter(Boolean).join(' · ') || 'unknown';
+        const text = time || 'unknown';
         el.textContent = text;
         el.title = [text, time, data.message].filter(Boolean).join(' | ');
         return;
@@ -6270,10 +6274,9 @@
         if (res.ok) {
           const [latest] = await res.json();
           if (latest?.sha) {
-            const sha = latest.sha.slice(0, 7);
             const time = formatCommitTime(latest.commit?.committer?.date);
-            el.textContent = time ? `${sha} · ${time}` : sha;
-            el.title = [sha, latest.commit?.message?.split('\n')[0], time].filter(Boolean).join(' | ');
+            el.textContent = time || 'unknown';
+            el.title = [time, latest.commit?.message?.split('\n')[0]].filter(Boolean).join(' | ');
             return;
           }
         }
@@ -6496,7 +6499,7 @@
     window.addEventListener('resize', handleMobileModeChange);
   }
 
-  // 에디터 입력 & 단축키 (Ctrl/Cmd + S)
+  // 에디터 입력 & 단축키 (Ctrl + S)
   // ============================================================
   // 10-1. 에디터 자동완성 ([[위키링크]], ![[임베드]], #태그)
   // ============================================================
@@ -6779,7 +6782,7 @@
       closePropDrawer();
       return;
     }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    if (e.ctrlKey && e.key.toLowerCase() === 's') {
       e.preventDefault();
       if (isReadOnlyMobile()) return;
       const activeEl = document.activeElement;
@@ -6788,12 +6791,12 @@
       saveCurrentNote();
       return;
     }
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyF') {
+    if (e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyF') {
       e.preventDefault();
       setSearchBarOpen(true);
       return;
     }
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyW') {
+    if (e.ctrlKey && !e.altKey && !e.shiftKey && e.code === 'KeyW') {
       if (state.activeTabId) {
         e.preventDefault();
         closeTab(state.activeTabId);
@@ -6802,7 +6805,7 @@
     }
     const tag = (document.activeElement?.tagName || '').toLowerCase();
     const isTyping = tag === 'input' || tag === 'textarea' || document.activeElement?.isContentEditable;
-    if (!isTyping && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+    if (!isTyping && e.altKey && !e.ctrlKey && !e.shiftKey) {
       if (e.key === 'ArrowLeft') { e.preventDefault(); navigateHistory(-1); }
       else if (e.key === 'ArrowRight') { e.preventDefault(); navigateHistory(1); }
       else if (e.code === 'BracketLeft') { e.preventDefault(); cycleTab(-1); }
