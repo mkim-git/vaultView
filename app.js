@@ -360,6 +360,7 @@
     viewMode: (isReadOnlyMobile() || window.innerWidth < 1024) ? 'preview' : 'split',
     searchQuery: '',
     propPanelOpen: false,
+    frontmatterCollapsed: false,
     confirmCallback: null,
     explorerModalCallback: null,
     contextMenuTargetEl: null,
@@ -1298,6 +1299,18 @@
     return `<datalist id="${escapeHtml(id)}">${items.map(v => `<option value="${escapeHtml(v)}"></option>`).join('')}</datalist>`;
   }
 
+  function applyFrontmatterCollapse() {
+    const collapsed = Boolean(state.frontmatterCollapsed);
+    els.frontmatterSummary?.classList.toggle('hidden', collapsed);
+    els.frontmatterCollapsedLabel?.classList.toggle('hidden', !collapsed);
+    if (els.btnToggleFrontmatter) {
+      const label = collapsed ? '속성창 펼치기' : '속성창 접기';
+      els.btnToggleFrontmatter.title = label;
+      els.btnToggleFrontmatter.setAttribute('aria-label', label);
+      els.btnToggleFrontmatter.setAttribute('aria-expanded', String(!collapsed));
+    }
+  }
+
   function renderFrontmatter(data) {
     const hasNote = Boolean(state.activePath && !isBaseFile(state.activePath));
     const readOnly = isReadOnlyMobile();
@@ -1317,10 +1330,10 @@
       els.frontmatterContainer.classList.remove('hidden');
       els.frontmatterSummary.innerHTML = entries.map(([k, v]) => {
         const valText = Array.isArray(v) ? v.join(', ') : (v === true ? 'true' : v === false ? 'false' : String(v ?? ''));
-        return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-gray-100 dark:bg-obsidian-bg text-gray-700 dark:text-gray-300 shrink-0">
-          <span class="text-gray-400 dark:text-obsidian-muted">${escapeHtml(k)}:</span>
-          <span class="max-w-[120px] truncate">${escapeHtml(valText || '—')}</span>
-        </span>`;
+        return `<div class="flex items-start gap-1.5 px-1.5 py-0.5 rounded bg-gray-100 dark:bg-obsidian-bg text-gray-700 dark:text-gray-300 min-w-0">
+          <span class="text-gray-400 dark:text-obsidian-muted shrink-0">${escapeHtml(k)}:</span>
+          <span class="min-w-0 break-words">${escapeHtml(valText || '—')}</span>
+        </div>`;
       }).join('');
     }
 
@@ -3557,6 +3570,82 @@
     return out.join('\n');
   }
 
+  const CALLOUT_HEADER_RE = /^\s*\[!([a-zA-Z0-9_-]+)\]([+-]?)(?:[ \t]+((?:(?!<br\s*\/?>)[^\r\n])+?))?(?:<br\s*\/?>\s*|\r?\n|$)/i;
+
+  const CALLOUT_META = {
+    note: { color: 'blue', icon: '📝' },
+    abstract: { color: 'cyan', icon: '📋' },
+    summary: { color: 'cyan', icon: '📋' },
+    tldr: { color: 'cyan', icon: '📋' },
+    info: { color: 'blue', icon: 'ℹ️' },
+    todo: { color: 'blue', icon: '☑️' },
+    tip: { color: 'cyan', icon: '💡' },
+    hint: { color: 'cyan', icon: '💡' },
+    important: { color: 'cyan', icon: '💡' },
+    success: { color: 'green', icon: '✅' },
+    check: { color: 'green', icon: '✅' },
+    done: { color: 'green', icon: '✅' },
+    question: { color: 'amber', icon: '❓' },
+    help: { color: 'amber', icon: '❓' },
+    faq: { color: 'amber', icon: '❓' },
+    warning: { color: 'amber', icon: '⚠️' },
+    caution: { color: 'amber', icon: '⚠️' },
+    attention: { color: 'amber', icon: '⚠️' },
+    failure: { color: 'red', icon: '❌' },
+    fail: { color: 'red', icon: '❌' },
+    missing: { color: 'red', icon: '❌' },
+    danger: { color: 'red', icon: '⚡' },
+    error: { color: 'red', icon: '⚡' },
+    bug: { color: 'red', icon: '🐛' },
+    example: { color: 'violet', icon: '📌' },
+    quote: { color: 'gray', icon: '💬' },
+    cite: { color: 'gray', icon: '💬' }
+  };
+
+  function transformCallouts(container) {
+    if (!container) return;
+    const blocks = [...container.querySelectorAll('blockquote')].reverse();
+    for (const bq of blocks) {
+      const firstP = bq.firstElementChild;
+      if (!firstP || firstP.tagName !== 'P') continue;
+      const m = firstP.innerHTML.match(CALLOUT_HEADER_RE);
+      if (!m) continue;
+
+      const type = m[1].toLowerCase();
+      const fold = m[2]; // '+', '-', ''
+      const meta = CALLOUT_META[type] || { color: 'violet', icon: '📌' };
+      const defaultTitle = m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase();
+      const titleHtml = (m[3] || '').trim() || escapeHtml(defaultTitle);
+
+      const restHtml = firstP.innerHTML.slice(m[0].length).trim();
+      if (restHtml) firstP.innerHTML = restHtml;
+      else firstP.remove();
+
+      const isFoldable = fold === '+' || fold === '-';
+      const el = document.createElement(isFoldable ? 'details' : 'div');
+      el.className = 'callout';
+      el.dataset.callout = type;
+      el.dataset.calloutColor = meta.color;
+      if (fold === '+') el.open = true;
+
+      const header = document.createElement(isFoldable ? 'summary' : 'div');
+      header.className = 'callout-title';
+      header.innerHTML =
+        `<span class="callout-icon" aria-hidden="true">${meta.icon}</span>` +
+        `<span class="callout-title-inner">${titleHtml}</span>` +
+        (isFoldable ? '<span class="callout-fold" aria-hidden="true">›</span>' : '');
+      el.appendChild(header);
+
+      if (bq.childNodes.length > 0) {
+        const content = document.createElement('div');
+        content.className = 'callout-content';
+        while (bq.firstChild) content.appendChild(bq.firstChild);
+        el.appendChild(content);
+      }
+      bq.replaceWith(el);
+    }
+  }
+
   async function renderPreview(options = {}) {
     const myRenderSeq = ++state.renderSeq;
     if (state.activePath && !isMdFile(state.activePath) && !isBaseFile(state.activePath)) {
@@ -3606,6 +3695,7 @@
       html = simpleMarkdownFallback(processed);
     }
     els.markdownPreview.innerHTML = html;
+    transformCallouts(els.markdownPreview);
 
     // 마크다운 표를 가로 스크롤 래퍼로 감싸기 (모바일·1024px 분할 뷰 대응)
     els.markdownPreview.querySelectorAll('table:not(.base-view-table)').forEach((tbl) => {
@@ -3855,7 +3945,8 @@
     const count = Object.keys(state.pendingChanges).length;
     const hasChanges = count > 0;
     state.isDirty = hasChanges;
-    els.dirtyDot.classList.toggle('hidden', !hasChanges);
+    const isActiveDirty = Boolean(state.activePath && state.pendingChanges[state.activePath]);
+    els.dirtyDot.classList.toggle('hidden', !isActiveDirty);
     els.btnSave.disabled = !hasChanges;
     const labelEl = els.btnSave.querySelector('span');
     if (labelEl) labelEl.textContent = hasChanges ? `저장 (${count})` : '저장';
@@ -3864,7 +3955,9 @@
   function applyMobileReadOnlyState() {
     const readOnly = isReadOnlyMobile();
     els.markdownEditor.readOnly = readOnly;
-    els.frontmatterContainer.title = readOnly ? '클릭하여 속성 보기' : '클릭하여 속성 패널에서 편집';
+    if (els.btnOpenPropDrawer) {
+      els.btnOpenPropDrawer.title = readOnly ? '클릭하여 속성 보기' : '클릭하여 속성 패널에서 편집';
+    }
     const fmActionLabel = els.frontmatterContainer.querySelector('[data-fm-action-label]');
     if (fmActionLabel) fmActionLabel.textContent = readOnly ? '보기 ›' : '편집 ›';
     if (readOnly) {
@@ -5902,6 +5995,7 @@
       pushNavHistory({ type: 'home' });
     }
     saveLastScreen();
+    updateDirtyState();
     applyViewMode();
     updateActiveFileTreeHighlight(prevPath);
     closeDrawer();
@@ -5925,7 +6019,11 @@
   });
   els.btnClosePropDrawer.addEventListener('click', closePropDrawer);
   els.propDrawerBackdrop.addEventListener('click', closePropDrawer);
-  els.frontmatterContainer.addEventListener('click', openPropDrawer);
+  els.btnToggleFrontmatter.addEventListener('click', () => {
+    state.frontmatterCollapsed = !state.frontmatterCollapsed;
+    applyFrontmatterCollapse();
+  });
+  els.btnOpenPropDrawer.addEventListener('click', openPropDrawer);
 
   // 뒤로가기 / 앞으로가기 버튼 및 브라우저 히스토리 연동
   els.btnNavBack.addEventListener('click', () => navigateHistory(-1));

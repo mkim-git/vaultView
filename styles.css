@@ -25,13 +25,13 @@ html, body {
 
 /* 마크다운 프리뷰 스타일 */
 .md-preview {
-  font-size: clamp(0.875rem, 0.84rem + 0.1vw, 0.9375rem); /* 모바일 14px ~ 데스크톱 15px */
+  font-size: clamp(0.8125rem, 0.78rem + 0.1vw, 0.875rem); /* 모바일 13px ~ 데스크톱 14px */
   line-height: 1.68;
   letter-spacing: -0.01em;
   word-break: keep-all;
   overflow-wrap: break-word;
 }
-.md-preview > :first-child {
+#frontmatterContainer.hidden + .md-preview > :first-child {
   margin-top: 0;
 }
 .md-preview :is(h1, h2, h3, h4, h5, h6) {
@@ -39,7 +39,7 @@ html, body {
   word-spacing: 0.08em;
 }
 .md-preview h1 {
-  font-size: 1.45em;
+  font-size: 1.56em;
   font-weight: 700;
   margin: 1.6em 0 0.65em;
   padding-bottom: 0.35em;
@@ -47,26 +47,26 @@ html, body {
   line-height: 1.32;
 }
 .md-preview h2 {
-  font-size: 1.22em;
+  font-size: 1.31em;
   font-weight: 700;
   margin: 1.75em 0 0.5em;
   line-height: 1.36;
 }
 .md-preview h3 {
-  font-size: 1.06em;
+  font-size: 1.14em;
   font-weight: 600;
   margin: 1.35em 0 0.4em;
   line-height: 1.42;
 }
 .md-preview h4 {
-  font-size: 0.98em;
+  font-size: 1.05em;
   font-weight: 600;
   margin: 1.1em 0 0.35em;
   line-height: 1.45;
 }
 .md-preview h5,
 .md-preview h6 {
-  font-size: 0.9em;
+  font-size: 0.97em;
   font-weight: 600;
   margin: 0.95em 0 0.3em;
   line-height: 1.5;
@@ -100,12 +100,76 @@ html, body {
   vertical-align: middle;
 }
 .md-preview blockquote {
-  border-left: 3px solid #8b5cf6;
+  border-left: 3px solid rgba(148, 163, 184, 0.65);
   padding: 0.55em 1em;
   margin: 1em 0;
-  background: rgba(139, 92, 246, 0.08);
+  background: rgba(148, 163, 184, 0.08);
   border-radius: 0 0.5rem 0.5rem 0;
   opacity: 0.94;
+}
+.md-preview .callout {
+  --callout-rgb: 139, 92, 246;
+  margin: 1em 0;
+  border-radius: 0.55rem;
+  border: 1px solid rgba(var(--callout-rgb), 0.25);
+  border-left: 3.5px solid rgb(var(--callout-rgb));
+  background: rgba(var(--callout-rgb), 0.08);
+  overflow: hidden;
+}
+.md-preview .callout[data-callout-color="blue"] { --callout-rgb: 59, 130, 246; }
+.md-preview .callout[data-callout-color="cyan"] { --callout-rgb: 6, 182, 212; }
+.md-preview .callout[data-callout-color="green"] { --callout-rgb: 16, 185, 129; }
+.md-preview .callout[data-callout-color="amber"] { --callout-rgb: 245, 158, 11; }
+.md-preview .callout[data-callout-color="red"] { --callout-rgb: 239, 68, 68; }
+.md-preview .callout[data-callout-color="violet"] { --callout-rgb: 139, 92, 246; }
+.md-preview .callout[data-callout-color="gray"] { --callout-rgb: 156, 163, 175; }
+.md-preview .callout-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  padding: 0.55em 0.9em;
+  font-weight: 600;
+  color: rgb(var(--callout-rgb));
+  line-height: 1.4;
+}
+.md-preview details.callout > .callout-title {
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.md-preview details.callout > .callout-title::-webkit-details-marker {
+  display: none;
+}
+.md-preview .callout-icon {
+  flex-shrink: 0;
+  font-size: 0.95em;
+  line-height: 1;
+}
+.md-preview .callout-title-inner {
+  flex: 1;
+  min-width: 0;
+}
+.md-preview .callout-fold {
+  flex-shrink: 0;
+  font-size: 1.1em;
+  line-height: 1;
+  opacity: 0.7;
+  transition: transform 0.15s ease;
+}
+.md-preview details.callout[open] > .callout-title .callout-fold {
+  transform: rotate(90deg);
+}
+.md-preview .callout-content {
+  padding: 0 0.95em 0.7em;
+}
+.md-preview .callout-content > :first-child {
+  margin-top: 0;
+}
+.md-preview .callout-content > :last-child {
+  margin-bottom: 0;
+}
+.md-preview .callout .callout {
+  margin: 0.75em 0;
 }
 .md-preview code {
   font-family: 'JetBrains Mono', monospace;
@@ -295,6 +359,21 @@ html:not(.dark) .md-preview a.wikilink-missing:hover {
   animation: slideInToast 0.22s ease-out forwards;
 }
 
+/* 속성이 있을 때만 속성 박스와 본문 사이에 백링크와 동일한 구분선 표시 */
+#frontmatterContainer:not(.hidden) + #markdownPreview {
+  margin-top: 1.25rem;
+  padding-top: 0;
+  border-top: 1px solid #e5e7eb;
+}
+#frontmatterContainer:not(.hidden) + #markdownPreview::before {
+  content: "";
+  display: block;
+  margin-bottom: 1.6em;
+}
+html.dark #frontmatterContainer:not(.hidden) + #markdownPreview {
+  border-top-color: #333333;
+}
+
 /* 모바일/터치 기기: 읽기 전용 모드 (편집 UI 숨김 및 공간 확보) */
 @media (max-width: 767px), (hover: none) and (pointer: coarse) {
   .edit-only,
@@ -324,5 +403,9 @@ html:not(.dark) .md-preview a.wikilink-missing:hover {
   #backlinksContainer {
     margin-top: 2rem;
     padding-top: 1rem;
+  }
+  #frontmatterContainer:not(.hidden) + #markdownPreview {
+    margin-top: 1rem;
+    padding-top: 0;
   }
 }

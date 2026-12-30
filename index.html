@@ -312,18 +312,24 @@
         <section id="previewPane"
           class="hidden flex-1 overflow-y-auto min-w-0 h-full px-4 py-5 sm:px-6 md:px-8 md:py-7 lg:px-6 lg:py-7 xl:px-10 xl:py-9 2xl:px-12 2xl:py-10 bg-gray-50 dark:bg-obsidian-bg pb-[max(2rem,env(safe-area-inset-bottom))]">
           <div id="previewInner" class="max-w-3xl xl:max-w-4xl mx-auto">
-            <!-- Frontmatter 읽기 전용 1줄 요약 (클릭 시 우측 속성 패널 오픈) -->
-            <button id="frontmatterContainer" type="button"
-              class="hidden w-full mb-4 px-3 py-1.5 rounded-lg border border-gray-200 dark:border-obsidian-border bg-white/80 dark:bg-obsidian-surface/80 hover:border-violet-400 transition flex items-center gap-2 text-[11px] text-left overflow-hidden"
-              title="클릭하여 속성 패널에서 편집">
-              <svg class="w-3.5 h-3.5 text-violet-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                stroke-width="2">
-                <path d="M4 6h16M4 12h16M4 18h10" stroke-linecap="round" />
-              </svg>
+            <!-- Frontmatter 읽기 전용 1줄 요약 (좌측 삼선: 접기/펼치기, 우측 버튼: 속성 패널 오픈) -->
+            <div id="frontmatterContainer"
+              class="hidden w-full mb-4 px-3 py-1.5 rounded-lg border border-gray-200 dark:border-obsidian-border bg-white/80 dark:bg-obsidian-surface/80 flex items-start gap-2 text-[11px] text-left overflow-hidden">
+              <button id="btnToggleFrontmatter" type="button"
+                class="p-0.5 -ml-0.5 rounded text-violet-500 hover:bg-violet-50 dark:hover:bg-violet-950/40 transition shrink-0 cursor-pointer"
+                title="속성창 접기" aria-label="속성창 접기" aria-expanded="true">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M4 6h16M4 12h16M4 18h10" stroke-linecap="round" />
+                </svg>
+              </button>
+              <span id="frontmatterCollapsedLabel"
+                class="hidden flex-1 text-gray-400 dark:text-obsidian-muted select-none">속성</span>
               <div id="frontmatterSummary"
-                class="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto whitespace-nowrap"></div>
-              <span data-fm-action-label class="text-[10px] text-violet-600 dark:text-violet-400 shrink-0">편집 ›</span>
-            </button>
+                class="flex-1 min-w-0 flex flex-col gap-1"></div>
+              <button id="btnOpenPropDrawer" type="button" data-fm-action-label
+                class="text-[10px] text-violet-600 dark:text-violet-400 hover:underline shrink-0 cursor-pointer"
+                title="클릭하여 속성 패널에서 편집">편집 ›</button>
+            </div>
 
             <!-- 렌더링된 마크다운 본문 -->
             <article id="markdownPreview" class="md-preview text-gray-800 dark:text-obsidian-text"></article>
