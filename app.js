@@ -614,7 +614,7 @@
       const icon = getTabIcon(tab.path);
       return `<div role="tab" aria-selected="${isActive}" data-tab-id="${escapeHtml(tab.id)}" title="${escapeHtml(tab.path)}"
         class="tab-item group flex-[0_1_auto] min-w-0 max-w-[200px] overflow-hidden h-[calc(100%-3px)] px-2.5 flex items-center gap-1.5 rounded-t-lg border border-b-0 border-t-2 text-xs cursor-pointer select-none transition ${isActive
-          ? 'bg-white dark:bg-obsidian-sidebar border-gray-200 dark:border-obsidian-border border-t-violet-500 text-gray-900 dark:text-gray-100 font-semibold'
+          ? 'bg-white dark:bg-obsidian-sidebar border-gray-200 dark:border-obsidian-border border-t-violet-500 dark:border-t-violet-500 text-gray-900 dark:text-gray-100 font-semibold'
           : 'bg-transparent border-transparent border-t-transparent text-gray-500 dark:text-obsidian-muted hover:bg-gray-200/60 dark:hover:bg-white/5 hover:text-gray-800 dark:hover:text-gray-200'
         }">
         <span class="shrink-0 text-[11px] opacity-80">${icon}</span>
@@ -4105,22 +4105,23 @@
         const title = isBase ? getBaseDisplayName(filePath) : getNoteTitleFromPath(filePath);
         const pending = state.pendingChanges[filePath];
         const pendingBadge = pending?.type === 'create'
-          ? '<span class="ml-auto shrink-0 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300" title="업로드/생성 대기 (저장 시 커밋)">추가</span>'
+          ? '<span class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300" title="업로드/생성 대기 (저장 시 커밋)">추가</span>'
           : pending?.type === 'update'
-            ? '<span class="ml-auto shrink-0 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300" title="수정/덮어쓰기 대기 (저장 시 커밋)">수정</span>'
+            ? '<span class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300" title="수정/덮어쓰기 대기 (저장 시 커밋)">수정</span>'
             : '';
         const btn = document.createElement('button');
         btn.dataset.filePath = filePath;
         if (canDragExplorer) btn.draggable = true;
-        btn.className = `w-full flex items-center gap-1.5 py-2 md:py-1.5 pr-2 rounded-lg text-left text-[13px] tabular-nums transition ${isActive
+        btn.className = `group w-full flex items-center gap-1.5 py-2 md:py-1.5 pr-2 rounded-lg text-left text-[13px] tabular-nums transition ${isActive
           ? 'bg-violet-100 text-violet-800 dark:bg-violet-600/25 dark:text-violet-200 font-semibold'
           : 'text-gray-700 dark:text-obsidian-text hover:bg-gray-100 dark:hover:bg-obsidian-surface'
           }`;
         btn.style.paddingLeft = `${depth * 12 + 20}px`;
         btn.innerHTML = `
           <span class="opacity-80 shrink-0">${isBase ? '📊' : isOther ? '📎' : '📄'}</span>
-          <span class="truncate">${escapeHtml(title)}</span>
+          <span class="truncate flex-1 min-w-0">${escapeHtml(title)}</span>
           ${pendingBadge}
+          ${!isHtmlFile(filePath) ? `<span role="button" tabindex="0" data-file-new-tab="${escapeHtml(filePath)}" title="새 탭에서 열기" aria-label="${escapeHtml(title)} 새 탭에서 열기" class="shrink-0 w-6 h-6 md:w-5 md:h-5 flex items-center justify-center rounded-md text-gray-400 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-gray-200/80 dark:hover:bg-white/10 text-sm leading-none transition [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100">＋</span>` : ''}
         `;
         fragment.appendChild(btn);
       }
@@ -5914,6 +5915,7 @@
     } else if (type === 'file') {
       els.contextMenu.innerHTML = readOnly
         ? [
+          item('open-file-new-tab', '➕', '새 탭에서 열기'),
           item('reveal-file', '🧭', '탐색기에서 파일 보기'),
           sep,
           item('copy-path', '🔗', '경로 복사'),
@@ -5921,6 +5923,7 @@
         ].join('')
         : [
           item('open-file', '📄', '열기'),
+          item('open-file-new-tab', '➕', '새 탭에서 열기'),
           item('reveal-file', '🧭', '탐색기에서 파일 보기'),
           item('replace-file', '📤', '수정본 업로드 (덮어쓰기)'),
           sep,
@@ -6086,6 +6089,7 @@
       case 'duplicate-folder': duplicateFolder(targetPath); break;
       case 'delete-folder': deleteFolder(targetPath); break;
       case 'open-file': openNote(targetPath); break;
+      case 'open-file-new-tab': openNote(targetPath, false, { newTab: true }); break;
       case 'reveal-file': revealFileInExplorer(targetPath); break;
       case 'replace-file': triggerFileUpload('replace', targetPath); break;
       case 'rename-file': promptRenameFile(targetPath); break;
@@ -7544,6 +7548,12 @@
 
   // 탐색기 빈 영역 우클릭 & 컨텍스트 메뉴 제어
   els.fileTree.addEventListener('click', (e) => {
+    const newTabBtn = e.target.closest('[data-file-new-tab]');
+    if (newTabBtn) {
+      e.stopPropagation();
+      openNote(newTabBtn.dataset.fileNewTab, false, { newTab: true });
+      return;
+    }
     const folderEl = e.target.closest('[data-folder-path]');
     if (folderEl) {
       const fullPath = folderEl.dataset.folderPath;

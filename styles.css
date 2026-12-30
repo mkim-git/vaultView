@@ -491,6 +491,10 @@ html.dark #frontmatterContainer:not(.hidden)+#markdownPreview {
   max-width: 200px;
 }
 
+#btnNewTab {
+  transform: translateY(2.5px);
+}
+
 /* 모바일/터치 기기: 읽기 전용 모드 (편집 UI 숨김 및 공간 확보) */
 @media (max-width: 767px),
 (hover: none) and (pointer: coarse) {
