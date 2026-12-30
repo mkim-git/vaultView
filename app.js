@@ -354,6 +354,7 @@
     navIndex: -1,
     navEpoch: Date.now(),
     useBrowserHistory: true,
+    ignoreNextPopstate: false,
     tabs: [],             // [{ id, path, history: [], historyIndex: -1, scrollTop: 0, editorScrollTop: 0, viewMode: null, lastActiveAt: 0 }]
     activeTabId: null,
     tabSeq: 0,
@@ -6352,12 +6353,20 @@
     if (getMouseNavDelta(e)) e.preventDefault();
   }, true);
   window.addEventListener('popstate', (e) => {
+    if (state.ignoreNextPopstate) {
+      state.ignoreNextPopstate = false;
+      return;
+    }
     if (els.htmlPreviewModal && !els.htmlPreviewModal.classList.contains('hidden')) {
       closeHtmlPreview();
+      state.ignoreNextPopstate = true;
+      history.forward();
       return;
     }
     if (els.drawerBackdrop && !els.drawerBackdrop.classList.contains('hidden')) {
       closeDrawer();
+      state.ignoreNextPopstate = true;
+      history.forward();
       return;
     }
     if (!state.useBrowserHistory) return;
