@@ -383,7 +383,7 @@
     navHistory: [],       // [{ type: 'home' } | { type: 'note', path, subpath?, viewIndex? }]
     navIndex: -1,
     navEpoch: Date.now(),
-    useBrowserHistory: false,
+    useBrowserHistory: true,
     tabs: [],             // [{ id, path, history: [], historyIndex: -1, scrollTop: 0, editorScrollTop: 0, viewMode: null, lastActiveAt: 0 }]
     activeTabId: null,
     tabSeq: 0,
@@ -764,6 +764,13 @@
     tab.history.push(entry);
     tab.historyIndex = tab.history.length - 1;
     syncNavPointersFromTab(tab);
+
+    if (state.useBrowserHistory) {
+      history.pushState(
+        { gvEpoch: state.navEpoch, gvTabId: tab.id, gvNavIndex: tab.historyIndex },
+        ''
+      );
+    }
   }
 
   async function openHistoryEntry(entry) {
@@ -793,6 +800,14 @@
     if (targetIndex < 0 || targetIndex >= tab.history.length) return;
     tab.historyIndex = targetIndex;
     syncNavPointersFromTab(tab);
+
+    if (state.useBrowserHistory) {
+      history.replaceState(
+        { gvEpoch: state.navEpoch, gvTabId: tab.id, gvNavIndex: tab.historyIndex },
+        ''
+      );
+    }
+
     openHistoryEntry(tab.history[targetIndex]);
   }
 
@@ -6385,18 +6400,31 @@
     if (getMouseNavDelta(e)) e.preventDefault();
   }, true);
   window.addEventListener('popstate', (e) => {
+    if (els.htmlPreviewModal && !els.htmlPreviewModal.classList.contains('hidden')) {
+      closeHtmlPreview();
+      return;
+    }
+    if (els.drawerBackdrop && !els.drawerBackdrop.classList.contains('hidden')) {
+      closeDrawer();
+      return;
+    }
     if (!state.useBrowserHistory) return;
     if (e.state?.gvEpoch !== state.navEpoch) return;
     const idx = e.state?.gvNavIndex;
-    if (typeof idx !== 'number') return;
-    if (idx < 0 || idx >= state.navHistory.length) {
-      state.navIndex = -1;
-      updateNavButtons();
+    const tab = (e.state?.gvTabId && state.tabs.find(t => t.id === e.state.gvTabId)) || getActiveTab();
+    if (!tab || typeof idx !== 'number') return;
+    if (idx < 0 || idx >= tab.history.length) {
+      tab.historyIndex = -1;
+      state.activeTabId = tab.id;
+      syncNavPointersFromTab(tab);
+      goHome({ fromHistory: true });
       return;
     }
-    state.navIndex = idx;
-    updateNavButtons();
-    openHistoryEntry(state.navHistory[idx]);
+
+    state.activeTabId = tab.id;
+    tab.historyIndex = idx;
+    syncNavPointersFromTab(tab);
+    openHistoryEntry(tab.history[idx]);
   });
 
   // 테마 전환
@@ -7834,6 +7862,9 @@
   // 11. 초기 실행
   // ============================================================
   resetNavHistory();
+  if (state.useBrowserHistory) {
+    history.replaceState({ gvEpoch: state.navEpoch, gvNavIndex: -1 }, '');
+  }
   const saved = loadSavedConfig();
   const savedSettings = loadAppSettings();
   state.settings = {
