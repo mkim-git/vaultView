@@ -4841,7 +4841,7 @@
     addFileToIndex(path);
     if (finalFolder) expandAncestors(finalFolder);
     syncActiveTabState();
-    bindActiveTabForOpen(path, { newTab: true });
+    bindActiveTabForOpen(path, { newTab: Boolean(getActiveTab()?.path) });
     state.activePath = path;
     state.activeSha = null;
     state.originalContent = '';
@@ -5412,7 +5412,7 @@
     const item = state.quickOpen.items[index];
     if (!item) return;
     closeQuickOpenModal();
-    openNote(item.path, false, { newTab: true });
+    openNote(item.path, false, { newTab: Boolean(getActiveTab()?.path) });
   }
 
   function updateExplorerFolderDatalist() {
@@ -5516,55 +5516,48 @@
     });
   }
 
-  function promptNewBase(parentFolder = '') {
-    openExplorerModal({
-      title: '새 베이스(.base.json) 만들기',
-      desc: parentFolder ? `위치: ${parentFolder}/` : '위치: 루트 폴더',
-      placeholder: '예: 프로젝트 목록',
-      hint: '.base.json 확장자는 자동으로 추가됩니다.',
-      okText: '생성',
-      onConfirm: (raw) => {
-        const cleaned = raw.trim().replace(/\.base(\.json)?$/i, '');
-        const name = validateSingleName(cleaned);
-        if (!name) {
-          showToast('유효한 베이스 파일 이름을 입력해 주세요.', 'warning');
-          return false;
-        }
-        const path = parentFolder ? `${parentFolder}/${name}.base.json` : `${name}.base.json`;
-        if (getAllFilePaths().includes(path)) {
-          showToast('이미 같은 이름의 파일이 존재합니다.', 'warning');
-          return false;
-        }
-        const filterExpr = parentFolder
-          ? `file.inFolder(${JSON.stringify(parentFolder)})`
-          : 'file.ext == "md"';
-        const content = JSON.stringify({
-          schemaVersion: 1,
-          filters: { and: [filterExpr] },
-          views: [{
-            type: 'table',
-            name: '테이블 뷰',
-            order: ['file.name', 'file.folder']
-          }]
-        }, null, 2) + '\n';
-        state.pendingChanges[path] = { type: 'create', content, sha: null };
-        addFileToIndex(path);
-        expandAncestors(parentFolder);
-        syncActiveTabState();
-        bindActiveTabForOpen(path, { newTab: true });
-        state.activePath = path;
-        state.activeSha = null;
-        state.originalContent = '';
-        resetInlineEditState();
-        closePropDrawer();
-        els.markdownEditor.value = content;
-        els.currentFileTitle.textContent = getBaseDisplayName(path);
-        els.currentFilePath.textContent = path;
-        pushNavHistory({ type: 'note', path });
-        refreshExplorerViews();
-        showToast(`새 베이스 임시 생성: 저장 버튼을 눌러 커밋하세요`, 'info');
-      }
-    });
+  function createNewBase(parentFolder = '', rawName = '무제') {
+    if (isReadOnlyMobile()) return;
+    const cleanFolder = String(parentFolder || '').trim().replace(/^\/+|\/+$/g, '');
+    const cleaned = String(rawName ?? '').trim().replace(/\.base(\.json)?$/i, '').trim() || '무제';
+    const name = validateSingleName(cleaned);
+    if (!name) {
+      showToast('유효한 베이스 파일 이름을 입력해 주세요.', 'warning');
+      return;
+    }
+    const path = cleanFolder ? `${cleanFolder}/${name}.base.json` : `${name}.base.json`;
+    if (getAllFilePaths().includes(path)) {
+      showToast('이미 같은 이름의 파일이 존재합니다.', 'warning');
+      return;
+    }
+    const filterExpr = cleanFolder
+      ? `file.inFolder(${JSON.stringify(cleanFolder)})`
+      : 'file.ext == "md"';
+    const content = JSON.stringify({
+      schemaVersion: 1,
+      filters: { and: [filterExpr] },
+      views: [{
+        type: 'table',
+        name: '테이블 뷰',
+        order: ['file.name', 'file.folder']
+      }]
+    }, null, 2) + '\n';
+    state.pendingChanges[path] = { type: 'create', content, sha: null };
+    addFileToIndex(path);
+    if (cleanFolder) expandAncestors(cleanFolder);
+    syncActiveTabState();
+    bindActiveTabForOpen(path, { newTab: Boolean(getActiveTab()?.path) });
+    state.activePath = path;
+    state.activeSha = null;
+    state.originalContent = '';
+    resetInlineEditState();
+    closePropDrawer();
+    els.markdownEditor.value = content;
+    els.currentFileTitle.textContent = getBaseDisplayName(path);
+    els.currentFilePath.textContent = path;
+    pushNavHistory({ type: 'note', path });
+    refreshExplorerViews();
+    showToast(`새 베이스 임시 생성: 저장 버튼을 눌러 커밋하세요`, 'info');
   }
 
   async function duplicateFile(path) {
@@ -6066,7 +6059,7 @@
     switch (action) {
       case 'new-note': createNewNote(targetPath, '무제'); break;
       case 'new-folder': promptNewFolder(targetPath); break;
-      case 'new-base': promptNewBase(targetPath); break;
+      case 'new-base': createNewBase(targetPath, '무제'); break;
       case 'upload-files': triggerFileUpload('folder', targetPath); break;
       case 'rename-folder': promptRenameFolder(targetPath); break;
       case 'move-folder': promptMoveFolder(targetPath); break;
@@ -6405,8 +6398,9 @@
     saveAppSettings();
   });
 
-  // 사이드바 툴바: 새 노트 / 템플릿
+  // 사이드바 툴바: 새 노트 / 새 베이스 / 템플릿
   els.btnSidebarNewNote?.addEventListener('click', () => createNewNote('', '무제'));
+  els.btnSidebarNewBase?.addEventListener('click', () => createNewBase('', '무제'));
   els.btnSidebarTemplate?.addEventListener('click', () => openTemplatePickerModal());
 
   // 템플릿 선택 모달 제어
@@ -7525,7 +7519,7 @@
   els.btnEmptySettings.addEventListener('click', openSettingsModal);
   els.btnCloseSettings.addEventListener('click', closeSettingsModal);
   els.btnEmptyNewNote.addEventListener('click', () => createNewNote('', '무제'));
-  els.btnEmptyNewBase?.addEventListener('click', () => promptNewBase(''));
+  els.btnEmptyNewBase?.addEventListener('click', () => createNewBase('', '무제'));
   els.btnEmptyGoToFile?.addEventListener('click', openQuickOpenModal);
   els.btnEmptyOpenDrawer.addEventListener('click', openDrawer);
 
