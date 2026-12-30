@@ -353,10 +353,12 @@
     navHistory: [],       // [{ type: 'home' } | { type: 'note', path, subpath?, viewIndex? }]
     navIndex: -1,
     navEpoch: Date.now(),
+    useBrowserHistory: true,
     tabs: [],             // [{ id, path, history: [], historyIndex: -1, scrollTop: 0, editorScrollTop: 0, viewMode: null, lastActiveAt: 0 }]
     activeTabId: null,
     tabSeq: 0,
-    editorAC: { active: false, type: null, start: 0, end: 0, hasClosing: false, items: [], selectedIndex: 0 }
+    editorAC: { active: false, type: null, start: 0, end: 0, hasClosing: false, items: [], selectedIndex: 0 },
+    quickOpen: { items: [], selectedIndex: 0 }
   };
 
   // DOM 참조
@@ -461,6 +463,7 @@
   const getTabDisplayTitle = (path) => path ? getDisplayTitle(path) : '새 탭';
 
   function getTabIcon(path) {
+    if (!path) return '🏠';
     if (isBaseFile(path)) return '📊';
     if (isMdFile(path)) return '📄';
     return '📎';
@@ -477,7 +480,7 @@
       historyIndex: -1,
       scrollTop: 0,
       editorScrollTop: 0,
-      viewMode: (isMdFile(path) || isBaseFile(path)) ? defaultMode : 'preview',
+      viewMode: (path && (isMdFile(path) || isBaseFile(path))) ? defaultMode : 'preview',
       lastActiveAt: Date.now()
     };
   }
@@ -563,14 +566,50 @@
     state.tabs = [];
     state.activeTabId = null;
     syncNavPointersFromTab(null);
-    renderTabBar();
+    openNewEmptyTab({ replaceHistory: true });
+  }
+
+  function showEmptyTabView() {
+    const prevPath = state.activePath;
+    closePropDrawer();
+    closeContextMenu();
+    state.activePath = null;
+    state.activeSha = null;
+    state.originalContent = '';
+    resetInlineEditState();
+    els.markdownEditor.value = '';
+    els.currentFileTitle.textContent = '새 탭';
+    els.currentFilePath.textContent = '';
+    els.conflictBanner.classList.add('hidden');
+    renderFrontmatter(null);
+    saveLastScreen();
+    updateDirtyState();
+    applyViewMode();
+    updateActiveFileTreeHighlight(prevPath);
+    closeDrawer();
+  }
+
+  function openNewEmptyTab({ replaceHistory = false } = {}) {
+    syncActiveTabState();
+    const tab = createTabObject(null);
+    tab.history = [{ type: 'home' }];
+    tab.historyIndex = 0;
+    state.tabs.push(tab);
+    state.activeTabId = tab.id;
+    syncNavPointersFromTab(tab);
+    if (state.useBrowserHistory) {
+      const payload = { gvEpoch: state.navEpoch, gvTabId: tab.id, gvNavIndex: 0 };
+      if (replaceHistory) history.replaceState(payload, '');
+      else history.pushState(payload, '');
+    }
+    showEmptyTabView();
+    return tab;
   }
 
   function renderTabBar() {
     if (!els.tabBarWrap || !els.tabBar) return;
-    const hasTabs = state.tabs.length > 0;
-    els.tabBarWrap.classList.toggle('hidden', !hasTabs);
-    if (!hasTabs) {
+    els.tabBarWrap.classList.remove('hidden');
+    if (state.tabs.length === 0) {
       els.tabBar.innerHTML = '';
       return;
     }
@@ -579,7 +618,7 @@
       const isDirty = Boolean(tab.path && state.pendingChanges[tab.path]);
       const title = getTabDisplayTitle(tab.path);
       const icon = getTabIcon(tab.path);
-      return `<div role="tab" aria-selected="${isActive}" data-tab-id="${escapeHtml(tab.id)}" title="${escapeHtml(tab.path)}"
+      return `<div role="tab" aria-selected="${isActive}" data-tab-id="${escapeHtml(tab.id)}" title="${escapeHtml(tab.path || title)}"
         class="tab-item group flex-[0_1_auto] min-w-0 max-w-[200px] overflow-hidden h-[calc(100%-3px)] px-2.5 flex items-center gap-1.5 rounded-t-lg border border-b-0 border-t-2 text-xs cursor-pointer select-none transition ${isActive
           ? 'bg-white dark:bg-obsidian-sidebar border-gray-200 dark:border-obsidian-border border-t-violet-500 dark:border-t-violet-500 text-gray-900 dark:text-gray-100 font-semibold'
           : 'bg-transparent border-transparent border-t-transparent text-gray-500 dark:text-obsidian-muted hover:bg-gray-200/60 dark:hover:bg-white/5 hover:text-gray-800 dark:hover:text-gray-200'
@@ -603,7 +642,15 @@
     syncActiveTabState();
     state.activeTabId = tab.id;
     tab.lastActiveAt = Date.now();
+    if (!tab.path && tab.history.length === 0) {
+      tab.history = [{ type: 'home' }];
+      tab.historyIndex = 0;
+    }
     syncNavPointersFromTab(tab);
+    if (!tab.path) {
+      showEmptyTabView();
+      return;
+    }
     const needsInitialHistory = tab.history.length === 0;
     await openNote(tab.path, false, {
       fromTabSwitch: true,
@@ -656,6 +703,7 @@
     const tab = state.tabs[idx];
     const wasActive = tab.id === state.activeTabId;
     const hasSamePathTab = Boolean(tab.path && state.tabs.some(t => t.id !== tabId && t.path === tab.path));
+    if (state.tabs.length === 1 && !tab.path && tab.history.length <= 1) return;
     if (wasActive && !discard) syncActiveTabState();
 
     if (!force && !hasSamePathTab && tab.path && state.pendingChanges[tab.path]) {
@@ -678,9 +726,7 @@
         state.activeTabId = null;
         activateTab(nextTab.id);
       } else {
-        state.activeTabId = null;
-        syncNavPointersFromTab(null);
-        goHome();
+        openNewEmptyTab({ replaceHistory: true });
       }
       if (discarded) {
         updateDirtyState();
@@ -717,7 +763,7 @@
     state.navEpoch = Date.now();
   }
 
-  function pushNavHistory(entry) {
+  function pushNavHistory(entry, options = {}) {
     const tab = getActiveTab();
     if (!tab) return;
     const cur = tab.history[tab.historyIndex];
@@ -735,16 +781,16 @@
     tab.historyIndex = tab.history.length - 1;
     syncNavPointersFromTab(tab);
 
-    history.pushState(
-      { gvEpoch: state.navEpoch, gvTabId: tab.id, gvNavIndex: tab.historyIndex },
-      ''
-    );
+    if (!state.useBrowserHistory) return;
+    const payload = { gvEpoch: state.navEpoch, gvTabId: tab.id, gvNavIndex: tab.historyIndex };
+    if (options.replace) history.replaceState(payload, '');
+    else history.pushState(payload, '');
   }
 
   async function openHistoryEntry(entry) {
     if (!entry) return;
     if (entry.type === 'home') {
-      goHome();
+      goHome({ fromHistory: true });
       return;
     }
     if (entry.type === 'note' && entry.path) {
@@ -766,6 +812,15 @@
     if (!tab) return;
     const targetIndex = tab.historyIndex + delta;
     if (targetIndex < 0 || targetIndex >= tab.history.length) return;
+    if (
+      state.useBrowserHistory &&
+      history.state?.gvEpoch === state.navEpoch &&
+      history.state?.gvTabId === tab.id &&
+      history.state?.gvNavIndex === tab.historyIndex
+    ) {
+      history.go(delta);
+      return;
+    }
     tab.historyIndex = targetIndex;
     syncNavPointersFromTab(tab);
 
@@ -845,6 +900,9 @@
       showToast(`볼트 동기화 완료 (노트 ${state.mdFiles.length}개)`, 'success');
       if (options.restoreLast && !state.activePath) {
         await restoreLastScreen();
+      }
+      if (options.restoreLast && state.tabs.length === 0) {
+        openNewEmptyTab({ replaceHistory: true });
       }
       await indexAllNotes(false);
     } catch (err) {
@@ -4172,8 +4230,9 @@
     if (!state.activePath) {
       const isConnected = state.mode === 'github';
       els.emptyStateTitle.textContent = isConnected
-        ? '문서를 선택하세요'
+        ? ''
         : 'QooVault에 오신 것을 환영합니다';
+      els.emptyStateTitle.classList.toggle('hidden', isConnected);
       els.emptyStateDesc.textContent = isConnected
         ? (isReadOnlyMobile()
           ? '좌측 메뉴에서 열람할 노트를 선택하세요.'
@@ -4375,7 +4434,7 @@
             <a href="${escapeHtml(url)}" download="${escapeHtml(getBaseName(path))}" class="inline-block px-4 py-2 text-xs font-medium rounded-lg bg-violet-600 hover:bg-violet-700 text-white transition">다운로드</a>
           </div>`;
         }
-        if (!options.fromHistory) pushNavHistory({ type: 'note', path });
+        if (!options.fromHistory) pushNavHistory({ type: 'note', path }, { replace: Boolean(options.restore) });
         saveLastScreen();
         updateDirtyState();
         applyViewMode();
@@ -4442,7 +4501,7 @@
           path,
           ...(requestedSubpath ? { subpath: requestedSubpath } : {}),
           ...(isBase ? { viewIndex: getBaseViewState(path).viewIndex } : {})
-        });
+        }, { replace: Boolean(options.restore) });
       }
       if (options.fromTabSwitch && options.restoreViewMode && !isReadOnlyMobile()) {
         state.viewMode = (window.innerWidth < 1024 && options.restoreViewMode === 'split')
@@ -4994,6 +5053,10 @@
     evictFileCacheAndHistory(path);
     state.tabs = state.tabs.filter(t => t.path !== path);
     if (state.activePath === path) {
+      if (state.tabs.length === 0) {
+        openNewEmptyTab({ replaceHistory: true });
+        return;
+      }
       closePropDrawer();
       state.activeTabId = null;
       syncNavPointersFromTab(null);
@@ -5002,7 +5065,7 @@
       state.originalContent = '';
       resetInlineEditState();
       els.markdownEditor.value = '';
-      els.currentFileTitle.textContent = '문서를 선택하세요';
+      els.currentFileTitle.textContent = '새 탭';
       els.currentFilePath.textContent = '';
       renderFrontmatter(null);
       saveLastScreen();
@@ -5271,6 +5334,85 @@
 
   function closeTemplatePickerModal() {
     setModalOpen(els.templatePickerModal, false);
+  }
+
+  function getQuickOpenCandidates(query) {
+    const tokens = String(query || '').normalize('NFC').trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const q = tokens.join(' ');
+    const ranked = [];
+    for (const p of getAllFilePaths()) {
+      if (isHiddenExplorerFile(p) || state.pendingChanges[p]?.type === 'delete') continue;
+      const label = getDisplayTitle(p);
+      const normLabel = label.normalize('NFC').toLowerCase();
+      const normPath = p.normalize('NFC').toLowerCase();
+      let score = 1;
+      if (tokens.length > 0) {
+        if (!tokens.every(t => normPath.includes(t) || normLabel.includes(t))) continue;
+        if (normLabel === q) score = 4;
+        else if (normLabel.startsWith(q)) score = 3;
+        else if (normLabel.includes(q)) score = 2;
+      }
+      ranked.push({
+        path: p,
+        label,
+        folder: getFolderFromPath(p),
+        icon: getTabIcon(p),
+        score
+      });
+    }
+    return ranked
+      .sort((a, b) => b.score - a.score || koCollator.compare(a.label, b.label))
+      .slice(0, 50);
+  }
+
+  function renderQuickOpenList() {
+    const listEl = els.quickOpenList;
+    if (!listEl) return;
+    const items = state.quickOpen.items;
+    if (items.length === 0) {
+      listEl.innerHTML = '<div class="px-3 py-6 text-center text-gray-400 dark:text-obsidian-muted">일치하는 파일이 없습니다.</div>';
+      return;
+    }
+    listEl.innerHTML = items.map((item, idx) => {
+      const selected = idx === state.quickOpen.selectedIndex;
+      return `<button type="button" role="option" aria-selected="${selected}" data-quick-open-idx="${idx}"
+        class="w-full px-3 py-2.5 sm:py-2 rounded-lg flex items-center gap-2.5 text-left transition ${selected
+          ? 'bg-violet-100 text-violet-800 dark:bg-violet-600/30 dark:text-violet-100'
+          : 'text-gray-700 dark:text-obsidian-text hover:bg-gray-100 dark:hover:bg-white/10'
+        }">
+        <span class="w-4 text-center shrink-0 opacity-80">${escapeHtml(item.icon)}</span>
+        <span class="min-w-0 flex-1">
+          <span class="block truncate font-medium">${escapeHtml(item.label)}</span>
+          ${item.folder ? `<span class="block truncate text-[10px] text-gray-500 dark:text-obsidian-muted">${escapeHtml(item.folder)}</span>` : ''}
+        </span>
+      </button>`;
+    }).join('');
+    listEl.querySelector(`[data-quick-open-idx="${state.quickOpen.selectedIndex}"]`)?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function openQuickOpenModal() {
+    if (state.mode === 'none') return openSettingsModal();
+    if (!els.quickOpenModal || !els.quickOpenInput) return;
+    els.quickOpenInput.value = '';
+    state.quickOpen.items = getQuickOpenCandidates('');
+    state.quickOpen.selectedIndex = 0;
+    renderQuickOpenList();
+    setModalOpen(els.quickOpenModal, true);
+    requestAnimationFrame(() => els.quickOpenInput.focus());
+  }
+
+  function closeQuickOpenModal() {
+    if (!els.quickOpenModal) return;
+    setModalOpen(els.quickOpenModal, false);
+    state.quickOpen.items = [];
+    state.quickOpen.selectedIndex = 0;
+  }
+
+  function selectQuickOpenItem(index) {
+    const item = state.quickOpen.items[index];
+    if (!item) return;
+    closeQuickOpenModal();
+    openNote(item.path, false, { newTab: true });
   }
 
   function updateExplorerFolderDatalist() {
@@ -5990,7 +6132,7 @@
       }
       const tabsPayload = state.tabs.map(t => ({
         path: t.path,
-        ...(isBaseFile(t.path) ? { viewIndex: getBaseViewState(t.path).viewIndex || 0 } : {})
+        ...(t.path && isBaseFile(t.path) ? { viewIndex: getBaseViewState(t.path).viewIndex || 0 } : {})
       }));
       const activeIdx = state.tabs.findIndex(t => t.id === state.activeTabId);
       const payload = {
@@ -6013,11 +6155,14 @@
       state.mdFiles.includes(p) || state.baseFiles.includes(p) || state.otherFiles.includes(p)
     );
     if (Array.isArray(last.tabs) && last.tabs.length > 0) {
-      const validTabs = last.tabs.filter(t => isValidPath(t.path));
+      const validTabs = last.tabs.filter(t => t.path === null || isValidPath(t.path));
       if (validTabs.length === 0) return;
       state.tabs = validTabs.map(t => {
         const obj = createTabObject(t.path);
-        if (isBaseFile(t.path) && Number.isInteger(t.viewIndex)) {
+        if (!t.path) {
+          obj.history = [{ type: 'home' }];
+          obj.historyIndex = 0;
+        } else if (isBaseFile(t.path) && Number.isInteger(t.viewIndex)) {
           getBaseViewState(t.path).viewIndex = t.viewIndex;
         }
         return obj;
@@ -6026,6 +6171,13 @@
       const activeTab = state.tabs[safeIdx];
       state.activeTabId = activeTab.id;
       syncNavPointersFromTab(activeTab);
+      if (!activeTab.path) {
+        showEmptyTabView();
+        if (state.useBrowserHistory) {
+          history.replaceState({ gvEpoch: state.navEpoch, gvTabId: activeTab.id, gvNavIndex: 0 }, '');
+        }
+        return;
+      }
       await openNote(activeTab.path, false, {
         fromTabSwitch: true,
         restore: true,
@@ -6123,38 +6275,30 @@
   // 10. 이벤트 바인딩
   // ============================================================
   // 좌측 상단 아이콘 / 메인 타이틀 클릭 시 초기 화면(문서 미선택 상태)으로 이동
-  function goHome() {
-    if (!state.activePath) {
+  function goHome(options = {}) {
+    const tab = getActiveTab();
+    if (!tab) {
+      openNewEmptyTab({ replaceHistory: Boolean(options.fromHistory) });
+      return;
+    }
+    if (!state.activePath && tab.path === null) {
       closeDrawer();
       renderTabBar();
       return;
     }
     syncActiveTabState();
-    const prevPath = state.activePath;
-    closePropDrawer();
-    closeContextMenu();
-    state.activeTabId = null;
-    syncNavPointersFromTab(null);
-    state.activePath = null;
-    state.activeSha = null;
-    state.originalContent = '';
-    resetInlineEditState();
-    els.markdownEditor.value = '';
-    els.currentFileTitle.textContent = '문서를 선택하세요';
-    els.currentFilePath.textContent = '';
-    els.conflictBanner.classList.add('hidden');
-    renderFrontmatter(null);
-    saveLastScreen();
-    updateDirtyState();
-    applyViewMode();
-    updateActiveFileTreeHighlight(prevPath);
-    closeDrawer();
+    tab.path = null;
+    tab.lastActiveAt = Date.now();
+    if (!options.fromHistory) {
+      pushNavHistory({ type: 'home' });
+    }
+    showEmptyTabView();
   }
 
   els.btnGoHome?.addEventListener('click', () => goHome());
 
   // 멀티 탭 바 제어 (좌클릭 전환 / × 닫기 / 휠 클릭 닫기)
-  els.btnNewTab?.addEventListener('click', () => createNewNote('', '무제'));
+  els.btnNewTab?.addEventListener('click', () => openNewEmptyTab());
   els.tabBar?.addEventListener('click', (e) => {
     const closeBtn = e.target.closest('button[data-tab-close]');
     if (closeBtn) {
@@ -6243,7 +6387,7 @@
       tab.historyIndex = -1;
       state.activeTabId = tab.id;
       syncNavPointersFromTab(tab);
-      goHome();
+      goHome({ fromHistory: true });
       return;
     }
 
@@ -6607,6 +6751,10 @@
     if (e.key === 'BrowserForward') { e.preventDefault(); navigateHistory(1); return; }
     if (e.key === 'Escape' && els.htmlPreviewModal && !els.htmlPreviewModal.classList.contains('hidden')) {
       closeHtmlPreview();
+      return;
+    }
+    if (e.key === 'Escape' && els.quickOpenModal && !els.quickOpenModal.classList.contains('hidden')) {
+      closeQuickOpenModal();
       return;
     }
     if (e.key === 'Escape' && !els.contextMenu.classList.contains('hidden')) {
@@ -7377,7 +7525,44 @@
   els.btnEmptySettings.addEventListener('click', openSettingsModal);
   els.btnCloseSettings.addEventListener('click', closeSettingsModal);
   els.btnEmptyNewNote.addEventListener('click', () => createNewNote('', '무제'));
+  els.btnEmptyNewBase?.addEventListener('click', () => promptNewBase(''));
+  els.btnEmptyGoToFile?.addEventListener('click', openQuickOpenModal);
   els.btnEmptyOpenDrawer.addEventListener('click', openDrawer);
+
+  // 파일로 이동하기(빠른 파일 검색) 모달 제어
+  els.btnCloseQuickOpen?.addEventListener('click', closeQuickOpenModal);
+  els.quickOpenInput?.addEventListener('input', () => {
+    state.quickOpen.items = getQuickOpenCandidates(els.quickOpenInput.value);
+    state.quickOpen.selectedIndex = 0;
+    renderQuickOpenList();
+  });
+  els.quickOpenInput?.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    const len = state.quickOpen.items.length;
+    if (e.key === 'ArrowDown' && len > 0) {
+      e.preventDefault();
+      state.quickOpen.selectedIndex = (state.quickOpen.selectedIndex + 1) % len;
+      renderQuickOpenList();
+    } else if (e.key === 'ArrowUp' && len > 0) {
+      e.preventDefault();
+      state.quickOpen.selectedIndex = (state.quickOpen.selectedIndex - 1 + len) % len;
+      renderQuickOpenList();
+    } else if (e.key === 'Enter' && len > 0) {
+      e.preventDefault();
+      selectQuickOpenItem(state.quickOpen.selectedIndex);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      closeQuickOpenModal();
+    }
+  });
+  els.quickOpenModal?.addEventListener('click', (e) => {
+    if (e.target === els.quickOpenModal) {
+      closeQuickOpenModal();
+      return;
+    }
+    const btn = e.target.closest('button[data-quick-open-idx]');
+    if (btn) selectQuickOpenItem(Number(btn.dataset.quickOpenIdx));
+  });
 
   els.btnTestConn.addEventListener('click', async () => {
     const box = els.testResultBox;
@@ -7441,8 +7626,8 @@
     state.conflictInfo = null;
     els.conflictBanner.classList.add('hidden');
     closePropDrawer();
-    resetTabs();
     resetNavHistory();
+    resetTabs();
     saveLastScreen();
     updateDirtyState();
     await loadVaultTree();
@@ -7779,4 +7964,7 @@
     }
   }
   applyMobileReadOnlyState();
+  if (!(saved && saved.repo) && state.tabs.length === 0) {
+    openNewEmptyTab({ replaceHistory: true });
+  }
 })();
