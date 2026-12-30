@@ -6362,7 +6362,6 @@
 
   // 드로어
   els.btnOpenDrawer.addEventListener('click', openDrawer);
-  els.btnCloseDrawer.addEventListener('click', closeDrawer);
   els.drawerBackdrop.addEventListener('click', closeDrawer);
   els.btnFileMenu.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -6410,8 +6409,19 @@
     }
     if (!state.useBrowserHistory) return;
     if (e.state?.gvEpoch !== state.navEpoch) return;
+    const activeTab = getActiveTab();
+    if (activeTab && activeTab.historyIndex > 0 && e.state?.gvTabId !== activeTab.id) {
+      activeTab.historyIndex -= 1;
+      syncNavPointersFromTab(activeTab);
+      history.replaceState(
+        { gvEpoch: state.navEpoch, gvTabId: activeTab.id, gvNavIndex: activeTab.historyIndex },
+        ''
+      );
+      openHistoryEntry(activeTab.history[activeTab.historyIndex]);
+      return;
+    }
     const idx = e.state?.gvNavIndex;
-    const tab = (e.state?.gvTabId && state.tabs.find(t => t.id === e.state.gvTabId)) || getActiveTab();
+    const tab = (e.state?.gvTabId && state.tabs.find(t => t.id === e.state.gvTabId)) || activeTab;
     if (!tab || typeof idx !== 'number') return;
     if (idx < 0 || idx >= tab.history.length) {
       tab.historyIndex = -1;
@@ -6776,6 +6786,11 @@
       if (activeEl?.matches?.('input[data-fm-edit-input]')) commitFrontmatterEdit(activeEl);
       else if (activeEl?.matches?.('input[data-base-edit-input]')) commitBaseCellEdit(activeEl);
       saveCurrentNote();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyF') {
+      e.preventDefault();
+      setSearchBarOpen(true);
       return;
     }
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyW') {
@@ -7465,18 +7480,57 @@
 
   // 검색
   let searchTimer = null;
+  function resetSearchFilter() {
+    clearTimeout(searchTimer);
+    if (!els.searchInput.value && !state.searchQuery) return;
+    els.searchInput.value = '';
+    state.searchQuery = '';
+    els.btnClearSearch.classList.add('hidden');
+    renderFileTree();
+  }
+
+  function setSearchBarOpen(open) {
+    if (!els.searchBarRow) return;
+    els.searchBarRow.classList.toggle('hidden', !open);
+    if (els.btnToggleSearch) {
+      els.btnToggleSearch.setAttribute('aria-expanded', String(open));
+      const label = open ? '검색창 닫기 (Esc)' : '검색창 열기 (Ctrl+Shift+F)';
+      els.btnToggleSearch.title = label;
+      els.btnToggleSearch.setAttribute('aria-label', label);
+      els.btnToggleSearch.classList.toggle('text-violet-600', open);
+      els.btnToggleSearch.classList.toggle('dark:text-violet-400', open);
+      els.btnToggleSearch.classList.toggle('bg-violet-50', open);
+      els.btnToggleSearch.classList.toggle('dark:bg-violet-950/40', open);
+    }
+    if (open) {
+      requestAnimationFrame(() => els.searchInput.focus());
+    } else {
+      resetSearchFilter();
+    }
+  }
+
+  els.btnToggleSearch?.addEventListener('click', () => {
+    const isHidden = els.searchBarRow?.classList.contains('hidden');
+    setSearchBarOpen(Boolean(isHidden));
+  });
+
   els.searchInput.addEventListener('input', () => {
     state.searchQuery = els.searchInput.value;
     els.btnClearSearch.classList.toggle('hidden', !state.searchQuery);
     clearTimeout(searchTimer);
     searchTimer = setTimeout(renderFileTree, 120);
   });
+  els.searchInput.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      els.searchInput.blur();
+      setSearchBarOpen(false);
+    }
+  });
   els.btnClearSearch.addEventListener('click', () => {
-    clearTimeout(searchTimer);
-    els.searchInput.value = '';
-    state.searchQuery = '';
-    els.btnClearSearch.classList.add('hidden');
-    renderFileTree();
+    resetSearchFilter();
+    els.searchInput.focus();
   });
 
   // 설정 모달
