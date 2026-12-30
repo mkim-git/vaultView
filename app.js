@@ -350,6 +350,7 @@
     kanbanDragState: null, // { path, fromGroup }
     explorerDragState: null, // { type: 'file'|'folder', path }
     explorerModalFolders: [],
+    explorerFolderPicker: { active: false, items: [], selectedIndex: 0 },
     navHistory: [],       // [{ type: 'home' } | { type: 'note', path, subpath?, viewIndex? }]
     navIndex: -1,
     navEpoch: Date.now(),
@@ -5422,63 +5423,131 @@
     openNote(item.path, false, { newTab: Boolean(getActiveTab()?.path) });
   }
 
-  function updateExplorerFolderDatalist() {
-    if (!state.explorerModalFolders.length) {
-      els.explorerFolderDatalist.innerHTML = '';
-      return;
-    }
-    const rawVal = els.explorerModalInput.value;
-    const useBackslash = rawVal.includes('\\') && !rawVal.includes('/');
-    const normalized = rawVal.replace(/\\/g, '/');
-    const depth = (normalized.match(/\//g) || []).length;
+  function getExplorerFolderCandidates(query = '', showAll = false) {
+    const normalizedQuery = String(query || '')
+      .replace(/\\/g, '/')
+      .trim()
+      .replace(/^\/+|\/+$/g, '')
+      .normalize('NFC')
+      .toLowerCase();
 
-    const levelFolders = new Set();
-    for (const f of state.explorerModalFolders) {
-      const parts = f.split('/');
-      if (parts.length <= depth) continue;
-      levelFolders.add(parts.slice(0, depth + 1).join('/'));
+    const list = [];
+    for (const folder of state.explorerModalFolders) {
+      const isRoot = folder === '';
+      const label = isRoot ? '/' : folder;
+      if (!showAll && normalizedQuery) {
+        const target = label.normalize('NFC').toLowerCase();
+        if (!target.includes(normalizedQuery)) continue;
+      }
+      list.push({ value: folder, label, isRoot });
     }
-
-    els.explorerFolderDatalist.innerHTML = [...levelFolders]
-      .sort((a, b) => koCollator.compare(a, b))
-      .map(f => {
-        const val = useBackslash ? f.replace(/\//g, '\\') : f;
-        return `<option value="${escapeHtml(val)}"></option>`;
-      })
-      .join('');
+    list.sort((a, b) => {
+      const depthA = a.isRoot ? 0 : a.value.split('/').length;
+      const depthB = b.isRoot ? 0 : b.value.split('/').length;
+      if (depthA !== depthB) return depthA - depthB;
+      return koCollator.compare(a.label, b.label);
+    });
+    return list;
   }
 
-  function openExplorerModal({ title, desc = '', value = '', placeholder = '', hint = '', okText = '확인', showFolderPicker = false, excludeFolderPrefix = null, onConfirm }) {
+  function updateExplorerFolderHighlight() {
+    const listEl = els.explorerFolderList;
+    if (!listEl) return;
+    const activeCls = ['bg-violet-100', 'text-violet-800', 'dark:bg-violet-600/30', 'dark:text-violet-100'];
+    const idleCls = ['text-gray-700', 'dark:text-obsidian-text', 'hover:bg-gray-100', 'dark:hover:bg-white/10'];
+    listEl.querySelectorAll('[data-folder-pick-idx]').forEach((btn) => {
+      const selected = Number(btn.dataset.folderPickIdx) === state.explorerFolderPicker.selectedIndex;
+      btn.setAttribute('aria-selected', String(selected));
+      btn.classList.remove(...(selected ? idleCls : activeCls));
+      btn.classList.add(...(selected ? activeCls : idleCls));
+    });
+  }
+
+  function renderExplorerFolderList({ scroll = false } = {}) {
+    const listEl = els.explorerFolderList;
+    if (!listEl) return;
+    const { active, items, selectedIndex } = state.explorerFolderPicker;
+    if (!active) {
+      listEl.classList.add('hidden');
+      listEl.innerHTML = '';
+      return;
+    }
+    listEl.classList.remove('hidden');
+    if (items.length === 0) {
+      listEl.innerHTML = '<div class="px-3 py-3 text-center text-[11px] text-gray-400 dark:text-obsidian-muted">일치하는 폴더가 없습니다. (Enter / Shift+Enter로 새 경로 이동)</div>';
+      return;
+    }
+    listEl.innerHTML = items.map((item, idx) => {
+      const selected = idx === selectedIndex;
+      return `<button type="button" role="option" aria-selected="${selected}" data-folder-pick-idx="${idx}"
+        class="w-full px-2.5 py-1.5 rounded-lg flex items-center gap-2 text-left transition ${selected
+          ? 'bg-violet-100 text-violet-800 dark:bg-violet-600/30 dark:text-violet-100'
+          : 'text-gray-700 dark:text-obsidian-text hover:bg-gray-100 dark:hover:bg-white/10'
+        }">
+        <span class="shrink-0 opacity-80">📁</span>
+        <span class="truncate font-mono text-[11px]">${escapeHtml(item.label)}</span>
+      </button>`;
+    }).join('');
+    if (scroll) {
+      listEl.querySelector(`[data-folder-pick-idx="${selectedIndex}"]`)?.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  function updateExplorerFolderPicker(filterByInput = false) {
+    if (!state.explorerFolderPicker.active) return;
+    const query = filterByInput ? els.explorerModalInput.value : '';
+    const items = getExplorerFolderCandidates(query, !filterByInput);
+    const currentVal = normalizeTargetFolder(els.explorerModalInput.value).value;
+    const exactIdx = !filterByInput ? items.findIndex(item => item.value === currentVal) : -1;
+    state.explorerFolderPicker.items = items;
+    state.explorerFolderPicker.selectedIndex = exactIdx >= 0 ? exactIdx : 0;
+    renderExplorerFolderList({ scroll: exactIdx >= 0 });
+  }
+
+  async function submitExplorerModal(rawValue = els.explorerModalInput.value) {
+    const cb = state.explorerModalCallback;
+    if (!cb) return;
+    const res = await cb(rawValue);
+    if (res !== false) closeExplorerModal();
+  }
+
+  async function selectExplorerFolderItem(index) {
+    const item = state.explorerFolderPicker.items[index];
+    if (!item) return;
+    els.explorerModalInput.value = item.value;
+    await submitExplorerModal(item.value);
+  }
+
+  function openExplorerModal({ title, desc = '', detail = '', value = '', placeholder = '', hint = '', okText = '확인', showFolderPicker = false, excludeFolderPrefix = null, onConfirm }) {
     if (isReadOnlyMobile()) return;
     els.explorerModalTitle.textContent = title;
     els.explorerModalDesc.textContent = desc;
-    els.explorerModalDesc.classList.toggle('hidden', !desc);
+    if (detail) {
+      const detailEl = document.createElement('div');
+      detailEl.className = 'confirm-path';
+      detailEl.textContent = detail;
+      els.explorerModalDesc.appendChild(detailEl);
+    }
+    els.explorerModalDesc.classList.toggle('hidden', !desc && !detail);
     els.explorerModalInput.value = value;
     els.explorerModalInput.placeholder = placeholder;
     els.explorerModalHint.textContent = hint;
     els.explorerModalHint.classList.toggle('hidden', !hint);
     els.btnConfirmExplorerModal.textContent = okText;
+    els.explorerModal.classList.toggle('explorer-modal-wide', showFolderPicker);
 
     if (showFolderPicker) {
       const folders = getAllKnownFolders().filter(f => {
         if (!excludeFolderPrefix) return true;
         return f !== excludeFolderPrefix && !f.startsWith(`${excludeFolderPrefix}/`);
       });
-      state.explorerModalFolders = folders;
-      els.explorerModalInput.setAttribute('list', 'explorerFolderDatalist');
-      updateExplorerFolderDatalist();
-      const chip = (label, val) => `<button type="button" data-pick-folder="${escapeHtml(val)}" class="px-2 py-1 rounded-md text-[11px] bg-white dark:bg-obsidian-surface border border-gray-200 dark:border-obsidian-border hover:border-violet-500 hover:text-violet-600 dark:hover:text-violet-300 transition truncate max-w-full">${escapeHtml(label)}</button>`;
-      els.explorerFolderList.innerHTML = [
-        chip('/ (루트)', ''),
-        ...folders.map(f => chip(`📁 ${f}`, f))
-      ].join('');
-      els.explorerFolderPicker.classList.remove('hidden');
+      state.explorerModalFolders = ['', ...folders];
+      state.explorerFolderPicker = { active: true, items: [], selectedIndex: 0 };
+      updateExplorerFolderPicker(false); // 모달 오픈 시 전체 목록 즉시 표시
     } else {
       state.explorerModalFolders = [];
-      els.explorerModalInput.removeAttribute('list');
-      els.explorerFolderDatalist.innerHTML = '';
-      els.explorerFolderPicker.classList.add('hidden');
-      els.explorerFolderList.innerHTML = '';
+      state.explorerFolderPicker = { active: false, items: [], selectedIndex: 0 };
+      renderExplorerFolderList();
     }
 
     state.explorerModalCallback = onConfirm;
@@ -5492,6 +5561,8 @@
   function closeExplorerModal() {
     setModalOpen(els.explorerModal, false);
     state.explorerModalCallback = null;
+    state.explorerFolderPicker = { active: false, items: [], selectedIndex: 0 };
+    renderExplorerFolderList();
   }
 
   function promptNewFolder(parentFolder = '') {
@@ -5635,7 +5706,6 @@
     const initName = stripExt(getBaseName(path));
     openExplorerModal({
       title: '파일 이름 바꾸기',
-      desc: `현재 경로: ${path}`,
       value: initName,
       hint: ext ? `${ext} 확장자는 자동 유지됩니다.` : '확장자를 포함해 입력해 주세요.',
       okText: '변경',
@@ -5681,7 +5751,8 @@
     const currentFolder = getFolderFromPath(path);
     openExplorerModal({
       title: '파일 이동',
-      desc: `대상 파일: ${path}`,
+      desc: '이동할 폴더 경로를 선택하거나 입력하세요.',
+      detail: path,
       value: currentFolder,
       placeholder: '비워두면 루트 폴더로 이동',
       showFolderPicker: true,
@@ -5750,7 +5821,6 @@
     const currentName = getBaseName(folderPath);
     openExplorerModal({
       title: '폴더 이름 바꾸기',
-      desc: `현재 경로: ${folderPath}`,
       value: currentName,
       okText: '변경',
       onConfirm: async (raw) => {
@@ -5770,7 +5840,8 @@
     const folderName = getBaseName(folderPath);
     openExplorerModal({
       title: '폴더 이동',
-      desc: `대상 폴더: ${folderPath}`,
+      desc: '이동할 상위 폴더 경로를 선택하거나 입력하세요.',
+      detail: folderPath,
       value: currentParent,
       placeholder: '비워두면 루트 폴더로 이동',
       showFolderPicker: true,
@@ -7878,24 +7949,10 @@
   });
 
   // 탐색기 공용 입력 / 이동 모달 이벤트
-  const submitExplorerModal = async () => {
-    const cb = state.explorerModalCallback;
-    if (!cb) return closeExplorerModal();
-    const result = await cb(els.explorerModalInput.value);
-    if (result !== false) closeExplorerModal();
-  };
-  els.btnCloseExplorerModal.addEventListener('click', closeExplorerModal);
   els.btnCancelExplorerModal.addEventListener('click', closeExplorerModal);
-  els.btnConfirmExplorerModal.addEventListener('click', submitExplorerModal);
-  els.explorerFolderList.addEventListener('click', (e) => {
-    const btn = e.target.closest('button[data-pick-folder]');
-    if (!btn) return;
-    els.explorerModalInput.value = btn.dataset.pickFolder;
-    updateExplorerFolderDatalist();
-    els.explorerModalInput.focus();
-  });
+  els.btnConfirmExplorerModal.addEventListener('click', () => submitExplorerModal());
   els.explorerModalInput.addEventListener('input', () => {
-    if (state.explorerModalFolders.length) updateExplorerFolderDatalist();
+    if (state.explorerFolderPicker.active) updateExplorerFolderPicker(true);
   });
   els.explorerModalInput.addEventListener('keydown', (e) => {
     if (e.key !== 'Tab' || !state.explorerModalFolders.length) return;
@@ -7903,6 +7960,19 @@
     const rawVal = els.explorerModalInput.value;
     // 백슬래시(\) 입력도 슬래시(/) 기준으로 매칭, 완성 시에는 사용자가 쓰던 구분자 유지
     const useBackslash = rawVal.includes('\\') && !rawVal.includes('/');
+
+    // 목록에서 포커스(선택)된 항목이 있으면 해당 경로로 바로 자동완성
+    const picker = state.explorerFolderPicker;
+    const focusedItem = picker.active ? picker.items[picker.selectedIndex] : null;
+    if (focusedItem) {
+      e.preventDefault();
+      const target = useBackslash ? focusedItem.value.replace(/\//g, '\\') : focusedItem.value;
+      els.explorerModalInput.value = target;
+      els.explorerModalInput.setSelectionRange(target.length, target.length);
+      updateExplorerFolderPicker(true);
+      return;
+    }
+
     const normalized = rawVal.replace(/\\/g, '/');
     const lower = normalized.toLowerCase();
 
@@ -7947,10 +8017,40 @@
 
     els.explorerModalInput.value = useBackslash ? target.replace(/\//g, '\\') : target;
     els.explorerModalInput.setSelectionRange(els.explorerModalInput.value.length, els.explorerModalInput.value.length);
-    updateExplorerFolderDatalist();
+    updateExplorerFolderPicker(true);
   });
   els.explorerModalInput.addEventListener('keydown', (e) => {
     if (e.isComposing || e.keyCode === 229) return;
+    const picker = state.explorerFolderPicker;
+    if (picker.active) {
+      if (e.key === 'ArrowDown' && picker.items.length > 0) {
+        e.preventDefault();
+        picker.selectedIndex = (picker.selectedIndex + 1) % picker.items.length;
+        updateExplorerFolderHighlight();
+        els.explorerFolderList
+          .querySelector(`[data-folder-pick-idx="${picker.selectedIndex}"]`)
+          ?.scrollIntoView({ block: 'nearest' });
+        return;
+      }
+      if (e.key === 'ArrowUp' && picker.items.length > 0) {
+        e.preventDefault();
+        picker.selectedIndex = (picker.selectedIndex - 1 + picker.items.length) % picker.items.length;
+        updateExplorerFolderHighlight();
+        els.explorerFolderList
+          .querySelector(`[data-folder-pick-idx="${picker.selectedIndex}"]`)
+          ?.scrollIntoView({ block: 'nearest' });
+        return;
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (!e.shiftKey && picker.items.length > 0) {
+          selectExplorerFolderItem(picker.selectedIndex);
+        } else {
+          submitExplorerModal(els.explorerModalInput.value);
+        }
+        return;
+      }
+    }
     if (e.key === 'Enter') {
       e.preventDefault();
       submitExplorerModal();
@@ -7958,6 +8058,21 @@
       e.preventDefault();
       closeExplorerModal();
     }
+  });
+
+  els.explorerFolderList.addEventListener('mouseover', (e) => {
+    const btn = e.target.closest('button[data-folder-pick-idx]');
+    if (!btn) return;
+    const idx = Number(btn.dataset.folderPickIdx);
+    if (state.explorerFolderPicker.selectedIndex === idx) return;
+    state.explorerFolderPicker.selectedIndex = idx;
+    updateExplorerFolderHighlight();
+  });
+
+  els.explorerFolderList.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-folder-pick-idx]');
+    if (!btn) return;
+    selectExplorerFolderItem(Number(btn.dataset.folderPickIdx));
   });
 
   // ============================================================

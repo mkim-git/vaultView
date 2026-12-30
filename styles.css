@@ -440,6 +440,11 @@ html.dark .confirm-path {
   color: #9ca3af;
 }
 
+/* 파일/폴더 이동 모달 가로 확장 */
+#explorerModal.explorer-modal-wide>div {
+  max-width: 36rem;
+}
+
 /* 토스트 애니메이션 */
 @keyframes slideInToast {
   from {
