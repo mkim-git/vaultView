@@ -394,9 +394,15 @@
     modalEl.classList.toggle('flex', open);
   }
 
-  function openConfirm({ title, message, okText = '확인', isDanger = false, onConfirm }) {
+  function openConfirm({ title, message, detail = '', okText = '확인', isDanger = false, onConfirm }) {
     els.confirmTitle.textContent = title;
     els.confirmMessage.textContent = message;
+    if (detail) {
+      const detailEl = document.createElement('div');
+      detailEl.className = 'confirm-path';
+      detailEl.textContent = detail;
+      els.confirmMessage.appendChild(detailEl);
+    }
     els.btnConfirmOk.textContent = okText;
     els.btnConfirmOk.className = isDanger
       ? 'px-4 py-1.5 text-xs font-medium rounded-lg bg-red-600 hover:bg-red-700 text-white transition'
@@ -464,10 +470,10 @@
   const getTabDisplayTitle = (path) => path ? getDisplayTitle(path) : '새 탭';
 
   function getTabIcon(path) {
-    if (!path) return '🏠';
-    if (isBaseFile(path)) return '📊';
-    if (isMdFile(path)) return '📄';
-    return '📎';
+    if (!path) return '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>';
+    if (isBaseFile(path)) return '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>';
+    if (isMdFile(path)) return '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>';
+    return '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>';
   }
 
   function createTabObject(path) {
@@ -1485,7 +1491,7 @@
     }
     els.backlinksList.innerHTML = items.map(item => `
       <button type="button" data-backlink-path="${escapeHtml(item.path)}" class="w-full text-left p-2.5 rounded-lg bg-white dark:bg-obsidian-surface border border-gray-200 dark:border-obsidian-border hover:border-violet-500 transition cursor-pointer">
-        <div class="font-semibold text-violet-700 dark:text-violet-300 truncate">📄 ${escapeHtml(item.title)}</div>
+        <div class="font-semibold text-violet-700 dark:text-violet-300 flex items-center gap-1.5 min-w-0"><span class="shrink-0 opacity-80">${getTabIcon(item.path)}</span><span class="truncate">${escapeHtml(item.title)}</span></div>
         ${item.snippet ? `<div class="mt-0.5 text-[11px] text-gray-500 dark:text-obsidian-muted truncate">${escapeHtml(item.snippet)}</div>` : ''}
       </button>
     `).join('');
@@ -3643,7 +3649,7 @@
           ? 'bg-violet-600 text-white border-violet-600'
           : 'bg-gray-100 dark:bg-obsidian-bg text-gray-600 dark:text-gray-300 border-gray-200 dark:border-obsidian-border hover:border-violet-400'
         }">${escapeHtml(v.name)}</button>`).join('')}</div>`
-      : `<span class="text-xs font-semibold text-violet-600 dark:text-violet-400">📊 ${escapeHtml(activeView.name)}</span>`;
+      : `<span class="inline-flex items-center gap-1.5 text-xs font-semibold text-violet-600 dark:text-violet-400"><span class="shrink-0">${getTabIcon(basePath)}</span><span>${escapeHtml(activeView.name)}</span></span>`;
 
     const errHtml = error
       ? `<div class="mb-3 p-2.5 rounded-lg bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300">⚠️ ${escapeHtml(error)}</div>`
@@ -3927,7 +3933,7 @@
       if (resolved && isBaseFile(resolved)) {
         const id = `embed-base-${pendingBaseEmbeds.length}`;
         pendingBaseEmbeds.push({ id, path: resolved, subpath, raw: cleanName });
-        return `<div id="${id}" data-base-embed="1" class="my-3 px-3 py-2 rounded-lg border border-gray-200 dark:border-obsidian-border bg-white/60 dark:bg-obsidian-surface/60 text-xs text-gray-500 dark:text-obsidian-muted">📊 ${escapeHtml(cleanName)} 불러오는 중...</div>`;
+        return `<div id="${id}" data-base-embed="1" class="my-3 px-3 py-2 rounded-lg border border-gray-200 dark:border-obsidian-border bg-white/60 dark:bg-obsidian-surface/60 text-xs text-gray-500 dark:text-obsidian-muted flex items-center gap-1.5"><span class="shrink-0">${getTabIcon(resolved)}</span><span>${escapeHtml(cleanName)} 불러오는 중...</span></div>`;
       }
       const id = `asset-img-${pendingAssets.length}`;
       pendingAssets.push({ id, name: cleanName });
@@ -4012,7 +4018,7 @@
           const embedState = { filterText: '', userSort: null, collapsedGroups: new Set() };
           const subpathAttr = view?.name ? ` data-wikilink-subpath="${escapeHtml(view.name)}"` : '';
           const headerHtml = `<div class="mb-2 flex items-center justify-between gap-2 text-[11px]">
-            <a class="wikilink font-semibold" data-wikilink-path="${escapeHtml(item.path)}"${subpathAttr}>📊 ${escapeHtml(getBaseDisplayName(item.path))}${view?.name ? ` · ${escapeHtml(view.name)}` : ''}</a>
+            <a class="wikilink font-semibold inline-flex items-center gap-1.5" data-wikilink-path="${escapeHtml(item.path)}"${subpathAttr}><span class="shrink-0">${getTabIcon(item.path)}</span><span>${escapeHtml(getBaseDisplayName(item.path))}${view?.name ? ` · ${escapeHtml(view.name)}` : ''}</span></a>
           </div>`;
           hostEl.className = 'my-4 p-2.5 sm:p-3 rounded-xl border border-gray-200 dark:border-obsidian-border bg-gray-50/70 dark:bg-obsidian-surface/40';
           hostEl.innerHTML = headerHtml + buildBaseTableHtml(baseConfig, view, embedState, item.path, { readOnly: true, hostPath: state.activePath });
@@ -4131,7 +4137,7 @@
           }`;
         btn.style.paddingLeft = `${depth * 12 + 20}px`;
         btn.innerHTML = `
-          <span class="opacity-80 shrink-0">${isBase ? '📊' : isOther ? '📎' : '📄'}</span>
+          <span class="opacity-80 shrink-0">${getTabIcon(filePath)}</span>
           <span class="truncate flex-1 min-w-0">${escapeHtml(title)}</span>
           ${pendingBadge}
           ${!isHtmlFile(filePath) ? `<span role="button" tabindex="0" data-file-new-tab="${escapeHtml(filePath)}" title="새 탭에서 열기" aria-label="${escapeHtml(title)} 새 탭에서 열기" class="shrink-0 w-6 h-6 md:w-5 md:h-5 flex items-center justify-center rounded-md text-gray-400 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-gray-200/80 dark:hover:bg-white/10 text-sm leading-none transition [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100">＋</span>` : ''}
@@ -4416,7 +4422,7 @@
             renderPdfWithPdfJs(url, els.markdownPreview, getBaseName(path), myOpenSeq).catch((err) => {
               if (myOpenSeq !== state.openSeq) return;
               els.markdownPreview.innerHTML = `<div class="p-8 text-center rounded-xl border border-gray-200 dark:border-obsidian-border bg-white dark:bg-obsidian-surface space-y-3">
-                <div class="text-4xl">📄</div>
+                <div class="flex justify-center text-gray-400 dark:text-obsidian-muted">${getTabIcon('.md').replace('w-3.5 h-3.5', 'w-10 h-10')}</div>
                 <div class="text-sm font-semibold">${escapeHtml(getBaseName(path))}</div>
                 <p class="text-xs text-red-500">PDF 미리보기 실패: ${escapeHtml(err.message)}</p>
                 <a href="${escapeHtml(url)}" download="${escapeHtml(getBaseName(path))}" class="inline-block px-4 py-2 text-xs font-medium rounded-lg bg-violet-600 hover:bg-violet-700 text-white transition">다운로드</a>
@@ -4429,7 +4435,7 @@
           els.markdownPreview.innerHTML = `<div class="flex justify-center"><img src="${escapeHtml(url)}" alt="${escapeHtml(getBaseName(path))}" class="max-w-full max-h-[72dvh] h-auto object-contain rounded-xl shadow-sm" /></div>`;
         } else {
           els.markdownPreview.innerHTML = `<div class="p-8 text-center rounded-xl border border-gray-200 dark:border-obsidian-border bg-white dark:bg-obsidian-surface space-y-3">
-            <div class="text-4xl">📎</div>
+            <div class="flex justify-center text-gray-400 dark:text-obsidian-muted">${getTabIcon(path).replace('w-3.5 h-3.5', 'w-10 h-10')}</div>
             <div class="text-sm font-semibold">${escapeHtml(getBaseName(path))}</div>
             <p class="text-xs text-gray-500 dark:text-obsidian-muted">브라우저에서 직접 미리보기를 지원하지 않는 형식입니다.</p>
             <a href="${escapeHtml(url)}" download="${escapeHtml(getBaseName(path))}" class="inline-block px-4 py-2 text-xs font-medium rounded-lg bg-violet-600 hover:bg-violet-700 text-white transition">다운로드</a>
@@ -5326,7 +5332,7 @@
     els.templatePickerList.innerHTML = list.map(t => `
       <button type="button" data-pick-template-id="${escapeHtml(t.id)}"
         class="w-full text-left px-3 py-2 rounded-lg hover:bg-violet-50 hover:text-violet-700 dark:hover:bg-violet-600/20 dark:hover:text-violet-200 transition flex items-center gap-2">
-        <span class="opacity-70">📄</span>
+        <span class="opacity-70 shrink-0">${getTabIcon('.md')}</span>
         <span class="truncate">${escapeHtml(t.name)}</span>
       </button>
     `).join('');
@@ -5381,7 +5387,7 @@
           ? 'bg-violet-100 text-violet-800 dark:bg-violet-600/30 dark:text-violet-100'
           : 'text-gray-700 dark:text-obsidian-text hover:bg-gray-100 dark:hover:bg-white/10'
         }">
-        <span class="w-4 text-center shrink-0 opacity-80">${escapeHtml(item.icon)}</span>
+        <span class="w-4 flex items-center justify-center shrink-0 opacity-80">${item.icon}</span>
         <span class="min-w-0 flex-1">
           <span class="block truncate font-medium">${escapeHtml(item.label)}</span>
           ${item.folder ? `<span class="block truncate text-[10px] text-gray-500 dark:text-obsidian-muted">${escapeHtml(item.folder)}</span>` : ''}
@@ -5785,7 +5791,8 @@
   function deleteFile(target) {
     openConfirm({
       title: '파일 삭제',
-      message: `"${target}" 파일을 삭제 대기 목록에 추가할까요? (저장 시 커밋됩니다)`,
+      message: `"${getBaseName(target)}" 파일을 삭제할까요?`,
+      detail: target,
       okText: '삭제',
       isDanger: true,
       onConfirm: async () => {
@@ -5809,7 +5816,8 @@
     const countDesc = visibleCount > 0 ? `내부 파일 ${visibleCount}개 포함` : '빈 폴더';
     openConfirm({
       title: '폴더 삭제',
-      message: `"${folderPath}" (${countDesc})를 삭제 대기 목록에 추가할까요? (저장 시 커밋됩니다)`,
+      message: `"${getBaseName(folderPath)}" 폴더를 삭제할까요? (${countDesc})`,
+      detail: folderPath,
       okText: '삭제',
       isDanger: true,
       onConfirm: async () => {
@@ -5875,57 +5883,74 @@
       `<button type="button" role="menuitem" data-ctx-action="${id}" class="w-full px-3 py-1.5 flex items-center gap-2 text-left transition ${danger
         ? 'text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40'
         : 'hover:bg-violet-50 hover:text-violet-700 dark:hover:bg-violet-600/20 dark:hover:text-violet-200'
-      }"><span class="w-4 text-center shrink-0">${icon}</span><span class="truncate">${label}</span></button>`;
+      }"><span class="w-4 flex items-center justify-center shrink-0 opacity-80">${icon}</span><span class="truncate">${label}</span></button>`;
     const sep = '<div class="my-1 border-t border-gray-200 dark:border-white/15"></div>';
+    const svg = (inner) =>
+      `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
+    const icons = {
+      newNote: svg('<path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M3 15h6"/><path d="M6 12v6"/>'),
+      newFolder: svg('<path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>'),
+      upload: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>'),
+      rename: svg('<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>'),
+      move: svg('<path d="M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1"/><path d="M2 13h10"/><path d="m9 16 3-3-3-3"/>'),
+      duplicate: svg('<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>'),
+      copyPath: svg('<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>'),
+      copyLink: svg('<path d="M16 3h3v18h-3"/><path d="M8 21H5V3h3"/>'),
+      delete: svg('<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>'),
+      newTab: svg('<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 12h8"/><path d="M12 8v8"/>'),
+      reveal: svg('<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>'),
+      expandAll: svg('<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>'),
+      collapseAll: svg('<path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/>')
+    };
 
     if (type === 'folder') {
       els.contextMenu.innerHTML = [
-        item('new-note', '📝', '새 노트'),
-        item('new-folder', '📁', '새 폴더'),
-        item('new-base', '📊', '새 베이스'),
-        item('upload-files', '📤', '파일 업로드'),
+        item('new-note', icons.newNote, '새 노트'),
+        item('new-folder', icons.newFolder, '새 폴더'),
+        item('new-base', getTabIcon('.base.json'), '새 베이스'),
+        item('upload-files', icons.upload, '파일 업로드'),
         sep,
-        item('rename-folder', '✏️', '이름 바꾸기'),
-        item('move-folder', '📦', '폴더 이동'),
-        item('duplicate-folder', '📋', '복사본 생성'),
+        item('rename-folder', icons.rename, '이름 바꾸기'),
+        item('move-folder', icons.move, '폴더 이동'),
+        item('duplicate-folder', icons.duplicate, '복사본 생성'),
         sep,
-        item('copy-path', '🔗', '폴더 경로 복사'),
+        item('copy-path', icons.copyPath, '폴더 경로 복사'),
         sep,
-        item('delete-folder', '🗑️', '삭제', true)
+        item('delete-folder', icons.delete, '삭제', true)
       ].join('');
     } else if (type === 'file') {
       els.contextMenu.innerHTML = readOnly
         ? [
-          item('open-file-new-tab', '➕', '새 탭에서 열기'),
-          item('reveal-file', '🧭', '탐색기에서 파일 보기'),
+          item('open-file-new-tab', icons.newTab, '새 탭에서 열기'),
+          item('reveal-file', icons.reveal, '탐색기에서 파일 보기'),
           sep,
-          item('copy-path', '🔗', '경로 복사'),
-          item('copy-wikilink', '[[]]', '링크 복사')
+          item('copy-path', icons.copyPath, '경로 복사'),
+          item('copy-wikilink', icons.copyLink, '링크 복사')
         ].join('')
         : [
-          item('open-file', '📄', '열기'),
-          item('open-file-new-tab', '➕', '새 탭에서 열기'),
-          item('reveal-file', '🧭', '탐색기에서 파일 보기'),
-          item('replace-file', '📤', '수정본 업로드 (덮어쓰기)'),
+          item('open-file', getTabIcon('.md'), '열기'),
+          item('open-file-new-tab', icons.newTab, '새 탭에서 열기'),
+          item('reveal-file', icons.reveal, '탐색기에서 파일 보기'),
+          item('replace-file', icons.upload, '수정본 업로드 (덮어쓰기)'),
           sep,
-          item('rename-file', '✏️', '이름 바꾸기'),
-          item('move-file', '📦', '파일 이동'),
-          item('duplicate-file', '📋', '복사본 생성'),
+          item('rename-file', icons.rename, '이름 바꾸기'),
+          item('move-file', icons.move, '파일 이동'),
+          item('duplicate-file', icons.duplicate, '복사본 생성'),
           sep,
-          item('copy-path', '🔗', '경로 복사'),
-          item('copy-wikilink', '[[]]', '링크 복사'),
+          item('copy-path', icons.copyPath, '경로 복사'),
+          item('copy-wikilink', icons.copyLink, '링크 복사'),
           sep,
-          item('delete-file', '🗑️', '삭제', true)
+          item('delete-file', icons.delete, '삭제', true)
         ].join('');
     } else {
       els.contextMenu.innerHTML = [
-        item('new-note', '📝', '새 노트'),
-        item('new-folder', '📁', '새 폴더'),
-        item('new-base', '📊', '새 베이스'),
-        item('upload-files', '📤', '파일 업로드'),
+        item('new-note', icons.newNote, '새 노트'),
+        item('new-folder', icons.newFolder, '새 폴더'),
+        item('new-base', getTabIcon('.base.json'), '새 베이스'),
+        item('upload-files', icons.upload, '파일 업로드'),
         sep,
-        item('expand-all', '⏬', '모두 펼치기'),
-        item('collapse-all', '⏫', '모두 접기')
+        item('expand-all', icons.expandAll, '모두 펼치기'),
+        item('collapse-all', icons.collapseAll, '모두 접기')
       ].join('');
     }
 
@@ -6586,7 +6611,7 @@
       ranked.push({
         score,
         label,
-        icon: isBase ? '📊' : (isMd ? '📄' : '📎'),
+        icon: getTabIcon(p),
         sub: folder,
         insertText
       });
@@ -6621,7 +6646,7 @@
         ? 'bg-violet-100 text-violet-800 dark:bg-violet-600/30 dark:text-violet-100'
         : 'hover:bg-gray-100 dark:hover:bg-white/10'
         }">
-        <span class="w-4 text-center shrink-0 opacity-80">${escapeHtml(item.icon)}</span>
+        <span class="w-4 flex items-center justify-center shrink-0 opacity-80">${item.icon}</span>
         <span class="min-w-0 flex-1">
           <span class="block truncate font-medium">${escapeHtml(item.label)}</span>
           ${item.sub ? `<span class="block truncate text-[10px] text-gray-500 dark:text-obsidian-muted">${escapeHtml(item.sub)}</span>` : ''}
