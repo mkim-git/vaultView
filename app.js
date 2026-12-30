@@ -5793,10 +5793,72 @@
   function applyTheme(theme) {
     const isDark = theme !== 'light';
     els.html.classList.toggle('dark', isDark);
-    els.themeIcon.textContent = isDark ? '🌙' : '☀️';
-    els.themeLabel.textContent = isDark ? '다크' : '라이트';
+    if (els.btnThemeToggle) {
+      const nextLabel = isDark ? '라이트 모드로 전환' : '다크 모드로 전환';
+      els.btnThemeToggle.title = nextLabel;
+      els.btnThemeToggle.setAttribute('aria-label', nextLabel);
+      els.btnThemeToggle.innerHTML = isDark
+        ? '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>'
+        : '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>';
+    }
     const metaTheme = document.getElementById('metaThemeColor');
     if (metaTheme) metaTheme.setAttribute('content', isDark ? '#111111' : '#ffffff');
+  }
+
+  async function loadAppVersion() {
+    const el = els.appVersionLabel;
+    if (!el) return;
+    const formatCommitTime = (iso) => {
+      if (!iso) return '';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '';
+      return `${getLocalDateStr(d).slice(5)} ${getLocalTimeStr(d)}`;
+    };
+
+    // 1) version.json 우선 조회 (있을 경우)
+    try {
+      const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        const sha = String(data.commit || data.sha || '').slice(0, 7);
+        const ver = data.version ? `v${String(data.version).replace(/^v/i, '')}` : '';
+        const time = formatCommitTime(data.date || data.updatedAt);
+        const text = [ver, sha].filter(Boolean).join(' · ') || 'unknown';
+        el.textContent = text;
+        el.title = [text, time, data.message].filter(Boolean).join(' | ');
+        return;
+      }
+    } catch { }
+
+    // 2) 로컬 개발 환경 (Live Server 등)
+    const host = location.hostname;
+    if (host === 'localhost' || host === '127.0.0.1' || location.protocol === 'file:') {
+      el.textContent = 'local · dev';
+      el.title = '로컬 개발 환경';
+      return;
+    }
+
+    // 3) GitHub Pages 배포 시 최신 커밋 자동 조회
+    if (host.endsWith('.github.io')) {
+      const owner = host.replace(/\.github\.io$/, '');
+      const repo = location.pathname.split('/').filter(Boolean)[0] || `${owner}.github.io`;
+      try {
+        const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/commits?per_page=1`, { cache: 'no-store' });
+        if (res.ok) {
+          const [latest] = await res.json();
+          if (latest?.sha) {
+            const sha = latest.sha.slice(0, 7);
+            const time = formatCommitTime(latest.commit?.committer?.date);
+            el.textContent = time ? `${sha} · ${time}` : sha;
+            el.title = [sha, latest.commit?.message?.split('\n')[0], time].filter(Boolean).join(' | ');
+            return;
+          }
+        }
+      } catch { }
+    }
+
+    el.textContent = 'unknown';
+    el.title = '버전 정보를 불러오지 못했습니다.';
   }
 
   function openSettingsModal() {
@@ -7267,6 +7329,7 @@
     state.viewMode = state.settings.viewMode;
   }
   applyTheme(state.settings.theme);
+  loadAppVersion();
 
   if (saved && saved.repo) {
     state.config = { token: '', repo: '', branch: 'main', ...saved };

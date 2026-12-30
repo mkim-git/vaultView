@@ -130,14 +130,23 @@
           class="flex items-center justify-between text-[11px] text-gray-500 dark:text-obsidian-muted px-0.5">
           <button id="btnIndexVault"
             class="inline-flex items-center h-6 leading-none translate-y-[1px] text-amber-600 dark:text-amber-400 hover:underline disabled:opacity-40 transition">전체 인덱싱</button>
-          <button id="btnToggleAllFolders" type="button" title="모두 접기" aria-label="모두 접기"
-            class="inline-flex items-center justify-center p-1 rounded-md text-gray-500 hover:text-gray-900 hover:bg-gray-100 dark:text-obsidian-muted dark:hover:text-white dark:hover:bg-obsidian-surface transition">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-              stroke-linecap="round" stroke-linejoin="round">
-              <path d="m7 20 5-5 5 5" />
-              <path d="m7 4 5 5 5-5" />
-            </svg>
-          </button>
+          <div class="flex items-center gap-0.5">
+            <button id="btnThemeToggle" type="button" title="라이트 모드로 전환" aria-label="라이트 모드로 전환"
+              class="inline-flex items-center justify-center p-1 rounded-md text-gray-500 hover:text-gray-900 hover:bg-gray-100 dark:text-obsidian-muted dark:hover:text-white dark:hover:bg-obsidian-surface transition">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+              </svg>
+            </button>
+            <button id="btnToggleAllFolders" type="button" title="모두 접기" aria-label="모두 접기"
+              class="inline-flex items-center justify-center p-1 rounded-md text-gray-500 hover:text-gray-900 hover:bg-gray-100 dark:text-obsidian-muted dark:hover:text-white dark:hover:bg-obsidian-surface transition">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="m7 20 5-5 5 5" />
+                <path d="m7 4 5 5 5-5" />
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -150,11 +159,7 @@
       <div
         class="px-3 py-2 border-t border-gray-200 dark:border-obsidian-border flex items-center justify-between text-[11px] text-gray-500 dark:text-obsidian-muted shrink-0">
         <span id="noteCountLabel">노트 0개</span>
-        <button id="btnThemeToggle"
-          class="flex items-center gap-1 px-2 py-1 rounded-md hover:bg-gray-100 dark:hover:bg-obsidian-surface transition">
-          <span id="themeIcon">🌙</span>
-          <span id="themeLabel">다크</span>
-        </button>
+        <span id="appVersionLabel" class="font-mono text-[10px] opacity-80 truncate" title="버전 / 커밋 확인 중">-</span>
       </div>
     </aside>
 
