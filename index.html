@@ -64,10 +64,10 @@
   <div class="flex h-full w-full relative overflow-hidden">
 
     <!-- 모바일 드로어 배경 오버레이 -->
-    <div id="drawerBackdrop" class="fixed inset-0 bg-black/50 z-30 hidden md:hidden backdrop-blur-[1px]"></div>
+    <div id="drawerBackdrop" class="fixed inset-0 bg-black/50 z-30 hidden md:hidden"></div>
 
     <!-- 우측 속성 패널 배경 오버레이 (PC·모바일 공용) -->
-    <div id="propDrawerBackdrop" class="fixed inset-0 bg-black/40 z-30 hidden backdrop-blur-[1px]"></div>
+    <div id="propDrawerBackdrop" class="fixed inset-0 bg-black/40 z-30 hidden"></div>
 
     <!-- 사이드바 (파일 탐색기) -->
     <aside id="sidebar"
@@ -373,7 +373,7 @@
               <span id="frontmatterCollapsedLabel"
                 class="hidden flex-1 text-gray-400 dark:text-obsidian-muted select-none">속성</span>
               <div id="frontmatterSummary" class="flex-1 min-w-0 flex flex-col gap-1"></div>
-              <button id="btnOpenPropDrawer" type="button" data-fm-action-label
+              <button id="btnOpenPropDrawer" type="button"
                 class="text-[10px] text-violet-600 dark:text-violet-400 hover:underline shrink-0 cursor-pointer"
                 title="클릭하여 속성 패널에서 편집">편집 ›</button>
             </div>
@@ -397,7 +397,7 @@
 
     <!-- 우측 속성(Properties) 슬라이드 패널 -->
     <aside id="propertiesPanel"
-      class="fixed inset-y-0 right-0 z-40 w-96 sm:w-[28rem] lg:w-[32rem] max-w-[92vw] flex flex-col bg-white dark:bg-obsidian-sidebar border-l border-gray-200 dark:border-obsidian-border shadow-2xl transform translate-x-full transition-transform duration-250 ease-in-out pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pr-[env(safe-area-inset-right)]">
+      class="fixed inset-y-0 right-0 z-40 w-96 sm:w-[28rem] lg:w-[32rem] max-w-[92vw] flex flex-col bg-white dark:bg-obsidian-sidebar border-l border-gray-200 dark:border-obsidian-border shadow-md transform translate-x-full transition-transform duration-150 ease-out pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pr-[env(safe-area-inset-right)]">
       <!-- 상단: 노트 제목 + 닫기 -->
       <div
         class="h-14 px-4 flex items-center justify-between border-b border-gray-200 dark:border-obsidian-border shrink-0">
