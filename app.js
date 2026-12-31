@@ -64,7 +64,10 @@
   const encodeGitHubPath = (path) => path.split('/').map(encodeURIComponent).join('/');
   const SVG_PATHS = {
     expandAll: '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
-    collapseAll: '<path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/>'
+    collapseAll: '<path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/>',
+    split: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/>',
+    eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+    pencil: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>'
   };
   const svgIcon = (inner, sw = '2') =>
     `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
@@ -197,6 +200,32 @@
     document.head.appendChild(style);
   }
 
+  function bindTpOverlayEvents(overlay, { onCancel, enterTarget = null, onEnter = null }) {
+    let downOnOverlay = false;
+    const onKeydown = (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onCancel();
+      } else if (onEnter && e.key === 'Enter' && e.target === enterTarget) {
+        e.preventDefault();
+        e.stopPropagation();
+        onEnter();
+      }
+    };
+    overlay.addEventListener('pointerdown', (e) => {
+      downOnOverlay = e.target === overlay;
+    });
+    overlay.addEventListener('click', (e) => {
+      if ((e.target === overlay && downOnOverlay) || e.target.closest('[data-tp-cancel]')) {
+        onCancel();
+      }
+    });
+    document.addEventListener('keydown', onKeydown, true);
+    return () => document.removeEventListener('keydown', onKeydown, true);
+  }
+
   function templaterPrompt(text, defaultVal = '') {
     return new Promise((resolve) => {
       const overlay = document.createElement('div');
@@ -218,38 +247,24 @@
       `;
       const input = overlay.querySelector('[data-tp-input]');
       let settled = false;
-      let downOnOverlay = false;
+      let unbind = () => { };
       const cleanup = (val) => {
         if (settled) return;
         settled = true;
-        document.removeEventListener('keydown', onKeydown, true);
+        unbind();
         overlay.remove();
         requestAnimationFrame(() => resolve(val));
       };
-      const onKeydown = (e) => {
-        if (e.isComposing || e.keyCode === 229) return;
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          e.stopPropagation();
-          cleanup('');
-        } else if (e.key === 'Enter' && e.target === input) {
-          e.preventDefault();
-          e.stopPropagation();
-          cleanup(input.value);
-        }
-      };
-      overlay.addEventListener('pointerdown', (e) => {
-        downOnOverlay = e.target === overlay;
+      unbind = bindTpOverlayEvents(overlay, {
+        onCancel: () => cleanup(''),
+        enterTarget: input,
+        onEnter: () => cleanup(input.value)
       });
       overlay.addEventListener('click', (e) => {
-        if ((e.target === overlay && downOnOverlay) || e.target.closest('[data-tp-cancel]')) {
-          return cleanup('');
-        }
         if (e.target.closest('[data-tp-ok]')) {
           return cleanup(input.value);
         }
       });
-      document.addEventListener('keydown', onKeydown, true);
       document.body.appendChild(overlay);
       input.focus();
       if (input.value) input.select();
@@ -275,18 +290,16 @@
         </div>
       `;
       let settled = false;
-      let downOnOverlay = false;
+      let unbind = () => { };
       const cleanup = (val) => {
         if (settled) return;
         settled = true;
+        unbind();
         overlay.remove();
         requestAnimationFrame(() => resolve(val));
       };
-      overlay.addEventListener('pointerdown', (e) => {
-        downOnOverlay = e.target === overlay;
-      });
+      unbind = bindTpOverlayEvents(overlay, { onCancel: () => cleanup(null) });
       overlay.addEventListener('click', (e) => {
-        if ((e.target === overlay && downOnOverlay) || e.target.closest('[data-tp-cancel]')) return cleanup(null);
         const btn = e.target.closest('[data-tp-idx]');
         if (btn) cleanup(values[Number(btn.dataset.tpIdx)]);
       });
@@ -395,8 +408,8 @@
     },
     files: [],          // [{ path, sha, type }] (모든 파일)
     mdFiles: [],        // .md 파일 경로 배열
-    baseFiles: [],      // .base 파일 경로 배열
-    otherFiles: [],     // .md, .base 외 일반 파일 경로 배열
+    baseFiles: [],      // .base.json 파일 경로 배열
+    otherFiles: [],     // .md, .base.json 외 일반 파일 경로 배열
     assetMap: {},       // 파일명(소문자) -> 전체 경로 (이미지 등)
     blobCache: {},      // path -> blobUrl (GitHub 이미지 메모리 캐시)
     expandedFolders: new Set(['0_Inbox', '1_Projects', '2_Areas', '3_Resources', '4_Archives']),
@@ -404,7 +417,7 @@
     activeSha: null,
     originalContent: '',
     originalContents: {}, // path -> 서버 원본 내용 (되돌리기 감지용)
-    pendingChanges: {},   // path -> { type: 'create'|'update'|'delete', content?, sha? }
+    pendingChanges: {},   // path -> { type: 'create'|'update'|'delete', content?, sha?, isBase64? }
     isDirty: false,
     viewMode: (isReadOnlyMobile() || window.innerWidth < 1024) ? 'preview' : 'split',
     searchQuery: '',
@@ -438,7 +451,7 @@
     openSeq: 0,           // 빠른 파일 전환 시 오래된 비동기 응답 무시용
     renderSeq: 0,         // 미리보기 비동기 이미지 역전 방지용
     conflictInfo: null,   // { path, localContent, remoteContent, remoteSha }
-    baseViewState: {},    // path -> { viewIndex, showYaml, filterText, userSort, collapsedGroups }
+    baseViewState: {},    // path -> { viewIndex, showYaml, showSettings, filterText, userSort, collapsedGroups, guiDraft }
     frontmatterEditingKey: null,
     frontmatterAdding: false,
     baseEditingCell: null, // { path, col }
@@ -458,7 +471,9 @@
     quickOpen: { items: [], selectedIndex: 0 }
   };
 
-  // DOM 참조
+  // ============================================================
+  // 3. DOM 참조
+  // ============================================================
   const els = new Proxy(
     { html: document.documentElement },
     { get: (t, k) => (typeof k === 'string' && !(k in t) ? (t[k] = document.getElementById(k)) : t[k]) }
@@ -940,15 +955,6 @@
     if (!tab) return;
     const targetIndex = tab.historyIndex + delta;
     if (targetIndex < 0 || targetIndex >= tab.history.length) return;
-    if (
-      state.useBrowserHistory &&
-      history.state?.gvEpoch === state.navEpoch &&
-      history.state?.gvTabId === tab.id &&
-      history.state?.gvNavIndex === tab.historyIndex
-    ) {
-      history.go(delta);
-      return;
-    }
     tab.historyIndex = targetIndex;
     syncNavPointersFromTab(tab);
 
@@ -1405,6 +1411,9 @@
     return `---${eol}${lines.join(eol)}${eol}---${eol}${body}`;
   }
 
+  const NOTE_BRACKET_PREFIX_RE = /^note\[(?:"(?:\\.|[^"\\])+"|'(?:\\'|''|[^'])+')\]/;
+  const NOTE_BRACKET_EXACT_RE = /^note\[(?:"(?:\\.|[^"\\])+"|'(?:\\'|''|[^'])+')\]$/;
+
   function unwrapNotePropKey(rawProp) {
     const s = String(rawProp || '').trim();
     const bracket = s.match(/^note\[(?:"((?:\\.|[^"\\])*)"|'((?:\\'|''|[^'])*)')\]$/);
@@ -1458,6 +1467,15 @@
     if (pending?.type === 'create') pending.content = nextContent;
     else if (orig !== undefined && nextContent === orig) delete state.pendingChanges[path];
     else state.pendingChanges[path] = { type: 'update', content: nextContent, sha };
+  }
+
+  function runWithDirtyCheck(path, mutateFn) {
+    const prevCount = Object.keys(state.pendingChanges).length;
+    const prevDirty = Boolean(state.pendingChanges[path]);
+    mutateFn();
+    if (prevCount !== Object.keys(state.pendingChanges).length || prevDirty !== Boolean(state.pendingChanges[path])) {
+      updateDirtyState();
+    }
   }
 
   function collectFmLinkPatternValues(fm) {
@@ -1531,25 +1549,15 @@
 
     const afterData = hasKeys ? nextData : null;
     const linksChanged = hasFrontmatterLinkChange(data, afterData);
-    const prevPendingCount = Object.keys(state.pendingChanges).length;
-    const prevPathDirty = Boolean(state.pendingChanges[path]);
-
-    stageTextMutation(path, nextContent, sha, orig);
-
-    invalidateVaultPropCache();
-    if (linksChanged) {
-      invalidateBacklinksCache();
-    }
-
-    if (path === state.activePath) {
-      els.markdownEditor.value = nextContent;
-      renderFrontmatter(afterData);
-    }
-    const nextPendingCount = Object.keys(state.pendingChanges).length;
-    const nextPathDirty = Boolean(state.pendingChanges[path]);
-    if (prevPendingCount !== nextPendingCount || prevPathDirty !== nextPathDirty) {
-      updateDirtyState();
-    }
+    runWithDirtyCheck(path, () => {
+      stageTextMutation(path, nextContent, sha, orig);
+      invalidateVaultPropCache();
+      if (linksChanged) invalidateBacklinksCache();
+      if (path === state.activePath) {
+        els.markdownEditor.value = nextContent;
+        renderFrontmatter(afterData);
+      }
+    });
     if (linksChanged) {
       renderBacklinks();
     }
@@ -1761,23 +1769,18 @@
         if (!normK || seenNormInNote.has(normK)) continue;
         seenNormInNote.add(normK);
         const val = fm[k];
-        if (Array.isArray(val)) {
-          let valSet = valueSetsByNormKey.get(normK);
-          if (!valSet) {
-            valSet = new Set();
-            valueSetsByNormKey.set(normK, valSet);
-          }
-          for (const item of val) {
-            const s = String(item ?? '').trim();
-            if (s) valSet.add(s);
-          }
-        } else if (typeof val !== 'boolean' && !isBaseValueEmpty(val)) {
-          let valSet = valueSetsByNormKey.get(normK);
-          if (!valSet) {
-            valSet = new Set();
-            valueSetsByNormKey.set(normK, valSet);
-          }
-          valSet.add(String(val).trim());
+        const items = Array.isArray(val)
+          ? val
+          : (typeof val !== 'boolean' && !isBaseValueEmpty(val) ? [val] : []);
+        if (!items.length) continue;
+        let valSet = valueSetsByNormKey.get(normK);
+        if (!valSet) {
+          valSet = new Set();
+          valueSetsByNormKey.set(normK, valSet);
+        }
+        for (const item of items) {
+          const s = String(item ?? '').trim();
+          if (s) valSet.add(s);
         }
       }
     }
@@ -1994,7 +1997,7 @@
     state.frontmatterEditingKey = null;
     if (!state.activePath || !isMdFile(state.activePath)) return;
     const res = applyFrontmatterUpdate(state.activePath, (fm) => {
-      fm[key] = parseFmValueByType(rawVal, type, fm[key]);
+      fm[key] = parseFmValueByType(rawVal, type);
     });
     if (!res?.changed) {
       renderFrontmatter(res?.data ?? null);
@@ -2018,7 +2021,7 @@
     const type = typeSelect?.value || 'text';
     const val = type === 'bool'
       ? Boolean(boolInput?.checked)
-      : parseFmValueByType(valInput?.value || '', type, undefined);
+      : parseFmValueByType(valInput?.value || '', type);
     clearTimeout(fmAddSuggestTimer);
     state.frontmatterAdding = false;
     applyFrontmatterUpdate(state.activePath, (fm) => { fm[key] = val; });
@@ -2036,7 +2039,7 @@
   }
 
   // ============================================================
-  // 6-2. Obsidian .base YAML 파서, 필터 평가 엔진 & 내장 테이블 렌더러
+  // 6-2. .base.json 파서, 필터 평가 엔진 & 내장 뷰 렌더러
   // ============================================================
   const BASE_IMAGE_FIT_CLASSES = {
     contain: 'object-contain',
@@ -2410,7 +2413,7 @@
       t.startsWith('file.') ||
       t.startsWith('formula.') ||
       t.startsWith('note.') ||
-      /^note\[(?:"[^"]+"|'[^']+')\]/.test(t)
+      NOTE_BRACKET_PREFIX_RE.test(t)
     ) {
       return getBasePropValue(ctx, t);
     }
@@ -2431,10 +2434,31 @@
     return parts;
   }
 
+  function isWrappedIfCall(expr) {
+    if (!expr.startsWith('if(') || !expr.endsWith(')')) return false;
+    let depth = 0, quote = null, escaped = false;
+    for (let i = 2; i < expr.length; i++) {
+      const ch = expr[i];
+      if (escaped) { escaped = false; continue; }
+      if (quote === '"' && ch === '\\') { escaped = true; continue; }
+      if (quote) {
+        if (ch === quote) {
+          if (quote === "'" && expr[i + 1] === "'") i++;
+          else quote = null;
+        }
+        continue;
+      }
+      if (ch === '"' || ch === "'") { quote = ch; continue; }
+      if (ch === '(') depth++;
+      else if (ch === ')' && --depth === 0) return i === expr.length - 1;
+    }
+    return false;
+  }
+
   function evalBaseFormulaExpr(expr, ctx) {
     const s = String(expr ?? '').trim();
     if (!s) return '';
-    if (s.startsWith('if(') && s.endsWith(')')) {
+    if (isWrappedIfCall(s)) {
       const args = splitTopLevelArgs(s.slice(3, -1), ',');
       if (args.length >= 2) {
         const cond = evalBaseFormulaExpr(args[0], ctx);
@@ -2482,8 +2506,7 @@
       return ctx.file[fileKey];
     }
     if (key.startsWith('formula.')) return lookupBaseFmValue(ctx.formula, key.slice(8));
-    const bracketMatch = key.match(/^note\[(?:"([^"]+)"|'([^']+)')\]$/);
-    if (bracketMatch) return lookupBaseFmValue(ctx.__fm, bracketMatch[1] ?? bracketMatch[2]);
+    if (NOTE_BRACKET_EXACT_RE.test(key)) return lookupBaseFmValue(ctx.__fm, unwrapNotePropKey(key));
     if (key.startsWith('note.')) return lookupBaseFmValue(ctx.__fm, key.slice(5));
     return lookupBaseFmValue(ctx.__fm, key);
   }
@@ -2894,6 +2917,8 @@
           <button type="button" data-base-index-all class="px-2 py-1 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-medium transition">미캐싱 불러오기</button>
         </div>`
       : '';
+    const headerHtml = `${noticeHtml}
+      <div class="mb-1.5 text-[11px] text-gray-500 dark:text-obsidian-muted">${countLabel}</div>`;
 
     const viewType = String(view.type).toLowerCase();
     if (viewType === 'kanban') {
@@ -2955,8 +2980,7 @@
             </div>`;
         }).join('');
 
-      return `${noticeHtml}
-        <div class="mb-1.5 text-[11px] text-gray-500 dark:text-obsidian-muted">${countLabel}</div>
+      return `${headerHtml}
         <div class="flex items-start gap-3 overflow-x-auto pb-2">${colsHtml}</div>`;
     }
 
@@ -3011,8 +3035,7 @@
         cardsBodyHtml = `<div data-base-cards-grid class="grid gap-3" style="${gridStyle}">${displayRows.map(renderCard).join('')}</div>`;
       }
 
-      return `${noticeHtml}
-        <div class="mb-1.5 text-[11px] text-gray-500 dark:text-obsidian-muted">${countLabel}</div>
+      return `${headerHtml}
         ${cardsBodyHtml}`;
     }
 
@@ -3089,8 +3112,7 @@
       }
     }
 
-    return `${noticeHtml}
-      <div class="mb-1.5 text-[11px] text-gray-500 dark:text-obsidian-muted">${countLabel}</div>
+    return `${headerHtml}
       <div class="rounded-xl border border-gray-200 dark:border-obsidian-border bg-white dark:bg-obsidian-surface overflow-x-auto shadow-sm">
         <table class="base-view-table w-full text-left border-collapse min-w-[520px]">
           <thead class="bg-gray-100 dark:bg-obsidian-sidebar border-b border-gray-200 dark:border-obsidian-border">${theadHtml}</thead>
@@ -3169,7 +3191,7 @@
     if (!path || !col) return;
     const res = applyFrontmatterUpdate(path, (fm) => {
       const fmKey = resolveFmKey(fm, col);
-      fm[fmKey] = parseFmValueByType(rawVal, type, fm[fmKey]);
+      fm[fmKey] = parseFmValueByType(rawVal, type);
     });
     if (!res?.changed) {
       refreshActiveBaseTable();
@@ -3189,7 +3211,7 @@
       } else if (typeof prevVal === 'boolean') {
         fm[fmKey] = String(targetVal).toLowerCase() === 'true';
       } else {
-        fm[fmKey] = parseFmValueByType(targetVal, 'text', prevVal);
+        fm[fmKey] = parseFmValueByType(targetVal, 'text');
       }
     });
   }
@@ -3369,8 +3391,17 @@
     };
   }
 
-  function buildQuickFilterExpr(qf, meta) {
+  function resolveQuickFilterProp(qf, meta) {
     const kind = qf.kind || 'folder';
+    const propPool = kind === 'hasProp'
+      ? meta.allFmKeys
+      : [...meta.allFmKeys, ...meta.builtInProps, ...meta.formulaProps];
+    const prop = qf.prop && propPool.includes(qf.prop) ? qf.prop : (propPool[0] || '');
+    return { kind, propPool, prop };
+  }
+
+  function buildQuickFilterExpr(qf, meta) {
+    const { kind, prop } = resolveQuickFilterProp(qf, meta);
     if (kind === 'folder') {
       const folder = qf.folder !== undefined ? qf.folder : (meta.folders[0] ?? '__ROOT__');
       if (folder === '__ROOT__') return 'file.folder == ""';
@@ -3380,10 +3411,6 @@
       const tag = qf.tag !== undefined ? qf.tag : (meta.tags[0] || '');
       return tag ? `file.hasTag(${JSON.stringify(String(tag).replace(/^#+/, ''))})` : '';
     }
-    const propPool = kind === 'hasProp'
-      ? meta.allFmKeys
-      : [...meta.allFmKeys, ...meta.builtInProps, ...meta.formulaProps];
-    const prop = qf.prop && propPool.includes(qf.prop) ? qf.prop : (propPool[0] || '');
     if (!prop) return '';
     if (kind === 'hasProp') {
       return `file.hasProperty(${JSON.stringify(prop.replace(/^note\./, ''))})`;
@@ -3421,11 +3448,7 @@
           </div>`;
       }).join('');
 
-    const qfKind = qfState.kind || 'folder';
-    const propPool = qfKind === 'hasProp'
-      ? meta.allFmKeys
-      : [...meta.allFmKeys, ...meta.builtInProps, ...meta.formulaProps];
-    const selectedProp = qfState.prop && propPool.includes(qfState.prop) ? qfState.prop : (propPool[0] || '');
+    const { kind: qfKind, propPool, prop: selectedProp } = resolveQuickFilterProp(qfState, meta);
     const selectedFolder = qfState.folder !== undefined ? qfState.folder : (meta.folders[0] ?? '__ROOT__');
     const selectedTag = qfState.tag !== undefined ? qfState.tag : (meta.tags[0] || '');
     const suggestedVals = selectedProp === 'file.folder'
@@ -3915,19 +3938,14 @@
   function stageBaseTextUpdate(path, nextRaw, syncEditor = true) {
     if (isReadOnlyMobile()) return;
     const prevContent = state.pendingChanges[path]?.content ?? state.originalContent;
-    const prevPendingCount = Object.keys(state.pendingChanges).length;
-    const prevPathDirty = Boolean(state.pendingChanges[path]);
-    stageTextMutation(path, nextRaw, state.activeSha, state.originalContent);
-    if (prevContent !== nextRaw && isMdFile(path)) {
-      invalidateBacklinksCache();
-      invalidateVaultPropCache();
-    }
-    if (syncEditor) els.markdownEditor.value = nextRaw;
-    const nextPendingCount = Object.keys(state.pendingChanges).length;
-    const nextPathDirty = Boolean(state.pendingChanges[path]);
-    if (prevPendingCount !== nextPendingCount || prevPathDirty !== nextPathDirty) {
-      updateDirtyState();
-    }
+    runWithDirtyCheck(path, () => {
+      stageTextMutation(path, nextRaw, state.activeSha, state.originalContent);
+      if (prevContent !== nextRaw && isMdFile(path)) {
+        invalidateBacklinksCache();
+        invalidateVaultPropCache();
+      }
+      if (syncEditor) els.markdownEditor.value = nextRaw;
+    });
   }
 
   function applyBaseGuiSettings(basePath) {
@@ -4160,7 +4178,7 @@
     let processed = body
       .replace(/```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`/g, stash);
 
-    // 1) 임베드 ![[...]] -> .base.json은 읽기 전용 뷰로, 나머지는 이미지 플레이스홀더로 치환
+    // 1) 임베드 ![[...]] -> .base.json(읽기 전용 뷰), 비이미지 첨부(링크), 이미지(플레이스홀더) 치환
     const pendingAssets = [];
     const pendingBaseEmbeds = [];
     processed = processed.replace(/!\[\[([^\]]+)\]\]/g, (_, target) => {
@@ -4461,14 +4479,31 @@
       state.viewMode = 'preview';
     }
     if (els.btnFileMenu) els.btnFileMenu.disabled = !state.activePath;
-    document.querySelectorAll('.view-mode-btn').forEach(btn => {
-      const active = btn.dataset.mode === state.viewMode;
-      btn.className = `view-mode-btn px-2 sm:px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap transition ${btn.dataset.mode === 'split' ? 'hidden lg:inline-flex ' : ''
-        }${active
-          ? 'bg-white dark:bg-obsidian-bg text-violet-600 dark:text-violet-400 shadow-sm'
-          : 'text-gray-500 dark:text-obsidian-muted hover:text-gray-900 dark:hover:text-white'
+    const isSplit = state.viewMode === 'split';
+    const isEdit = state.viewMode === 'edit';
+    if (els.btnSplitView) {
+      const splitTitle = isSplit ? '보기 모드로 전환' : '분할 모드로 전환';
+      els.btnSplitView.innerHTML = svgIcon(SVG_PATHS.split);
+      els.btnSplitView.title = splitTitle;
+      els.btnSplitView.setAttribute('aria-label', splitTitle);
+      els.btnSplitView.setAttribute('aria-pressed', String(isSplit));
+      els.btnSplitView.className = `hidden lg:inline-flex items-center justify-center px-3.5 py-1.5 rounded-md transition ${isSplit
+        ? 'bg-white dark:bg-obsidian-bg text-violet-600 dark:text-violet-400 shadow-sm'
+        : 'text-gray-500 dark:text-obsidian-muted hover:text-gray-900 dark:hover:text-white'
         }`;
-    });
+    }
+    if (els.btnToggleViewMode) {
+      const isToggleActive = !isSplit;
+      const title = state.viewMode === 'preview' ? '편집 모드로 전환' : '보기 모드로 전환';
+      els.btnToggleViewMode.innerHTML = svgIcon(isEdit ? SVG_PATHS.pencil : SVG_PATHS.eye);
+      els.btnToggleViewMode.setAttribute('aria-pressed', String(isToggleActive));
+      els.btnToggleViewMode.title = title;
+      els.btnToggleViewMode.setAttribute('aria-label', title);
+      els.btnToggleViewMode.className = `inline-flex items-center justify-center px-3.5 py-1.5 rounded-md transition ${isToggleActive
+        ? 'bg-white dark:bg-obsidian-bg text-violet-600 dark:text-violet-400 shadow-sm'
+        : 'text-gray-500 dark:text-obsidian-muted hover:text-gray-900 dark:hover:text-white'
+        }`;
+    }
 
     if (!state.activePath) {
       const isConnected = state.mode === 'github';
@@ -4591,12 +4626,16 @@
       showToast('HTML 미리보기는 https:// 환경에서만 동작합니다.', 'warning');
       return;
     }
+    if (state.pendingChanges[filePath]) {
+      showToast('저장(커밋)되지 않은 HTML 변경사항은 미리보기에 반영되지 않을 수 있습니다.', 'warning');
+    }
     const openInNewTab = !isMobileOrPwa();
     const popup = openInNewTab ? window.open('about:blank', '_blank') : null;
     try {
       const reg = await syncServiceWorkerConfig();
       if (!reg) throw new Error('GitHub 연동 정보가 없습니다.');
-      const previewUrl = `${reg.scope}__preview__/${encodeGitHubPath(filePath)}`;
+      const version = getFileLookup().blobMap.get(filePath)?.sha || Date.now();
+      const previewUrl = `${reg.scope}__preview__/${encodeGitHubPath(filePath)}?v=${encodeURIComponent(version)}`;
       if (openInNewTab) {
         if (popup) {
           popup.opener = null;
@@ -4770,6 +4809,7 @@
       updateActiveFileTreeHighlight(prevPath);
       closeDrawer();
     } catch (err) {
+      if (myOpenSeq !== state.openSeq) return;
       showToast(`노트 열기 실패: ${err.message}`, 'error');
     }
   }
@@ -4805,17 +4845,21 @@
         const isCreateConflict = change.type === 'create' && remoteSha !== null;
         if (isUpdateConflict || isCreateConflict) {
           let remoteContent = '';
+          let remoteContentFailed = false;
           if (change.isBase64) {
             remoteContent = remoteSha ? '(바이너리 파일은 텍스트 비교를 지원하지 않습니다.)' : '(원격 저장소에서 이 파일이 삭제되었습니다.)';
+            remoteContentFailed = true;
           } else if (remoteSha) {
             try {
               const remote = await readNote(path, true);
               remoteContent = remote.content;
             } catch (e) {
               remoteContent = `(원격 최신본을 불러오지 못했습니다: ${e.message})`;
+              remoteContentFailed = true;
             }
           } else {
             remoteContent = '(원격 저장소에서 이 파일이 삭제되었습니다.)';
+            remoteContentFailed = true;
           }
           return {
             conflict: true,
@@ -4824,7 +4868,8 @@
             remoteContent,
             remoteSha,
             deletedRemotely: !remoteSha,
-            isBase64: Boolean(change.isBase64)
+            isBase64: Boolean(change.isBase64),
+            remoteContentFailed
           };
         }
       }
@@ -4924,6 +4969,21 @@
     }
   }
 
+  async function syncAfterCommit(refreshBase = false) {
+    invalidateFileLookup();
+    await idbPut('meta', { key: getVaultScope(), blobs: state.files, updatedAt: Date.now() });
+    state.conflictInfo = null;
+    closeConflictModal();
+    els.conflictBanner.classList.add('hidden');
+    updateDirtyState();
+    renderFileTree();
+    renderBacklinks();
+    updateIndexStatusUI();
+    if (refreshBase && state.activePath && isBaseFile(state.activePath) && (state.viewMode === 'preview' || state.viewMode === 'split')) {
+      refreshActiveBaseTable();
+    }
+  }
+
   function flushPendingInlineEdits() {
     const activeEl = document.activeElement;
     if (activeEl?.matches?.('input[data-fm-edit-input]')) {
@@ -4975,17 +5035,7 @@
         delete state.pendingChanges[path];
         committed++;
       }
-      invalidateFileLookup();
-      await idbPut('meta', { key: scope, blobs: state.files, updatedAt: Date.now() });
-      state.conflictInfo = null;
-      els.conflictBanner.classList.add('hidden');
-      updateDirtyState();
-      renderFileTree();
-      renderBacklinks();
-      updateIndexStatusUI();
-      if (state.activePath && isBaseFile(state.activePath) && (state.viewMode === 'preview' || state.viewMode === 'split')) {
-        refreshActiveBaseTable();
-      }
+      await syncAfterCommit(true);
       showToast(`커밋 완료: ${committed}건 반영됨`, 'success');
     } catch (err) {
       showToast(err.message, 'error');
@@ -5017,10 +5067,43 @@
   async function resolveConflictUseRemote(targetPath) {
     const info = state.conflictInfo?.path === targetPath ? state.conflictInfo : null;
     try {
-      const remote = info?.remoteSha ? { content: info.remoteContent, sha: info.remoteSha } : await readNote(targetPath, true);
+      if (info?.isBase64) {
+        if (info.remoteSha) {
+          const fIdx = state.files.findIndex(f => f.path === targetPath);
+          if (fIdx >= 0) state.files[fIdx].sha = info.remoteSha;
+          else state.files.push({ path: targetPath, sha: info.remoteSha, type: 'blob' });
+          invalidateFileLookup();
+          await idbPut('meta', { key: getVaultScope(), blobs: state.files, updatedAt: Date.now() });
+        }
+        clearBlobCache(targetPath);
+        delete state.pendingChanges[targetPath];
+        state.conflictInfo = null;
+        closeConflictModal();
+        els.conflictBanner.classList.add('hidden');
+        if (targetPath === state.activePath && info.remoteSha) {
+          await openNote(targetPath, false, {
+            fromTabSwitch: true,
+            fromHistory: true,
+            restoreScrollTop: els.previewPane.scrollTop,
+            restoreEditorScrollTop: els.markdownEditor.scrollTop
+          });
+        } else {
+          updateDirtyState();
+          renderFileTree();
+        }
+        showToast(
+          info.remoteSha ? `원격 최신본으로 교체 완료: ${getBaseName(targetPath)}` : `원격에서 삭제된 파일의 로컬 변경을 취소했습니다: ${getBaseName(targetPath)}`,
+          'success'
+        );
+        return;
+      }
+      const remote = (info?.remoteSha && !info.remoteContentFailed)
+        ? { content: info.remoteContent, sha: info.remoteSha }
+        : await readNote(targetPath, true);
       state.originalContents[targetPath] = remote.content;
       const fIdx = state.files.findIndex(f => f.path === targetPath);
       if (fIdx >= 0) state.files[fIdx].sha = remote.sha;
+      else state.files.push({ path: targetPath, sha: remote.sha, type: 'blob' });
       invalidateFileLookup();
       await indexNoteContent(targetPath, remote.content, remote.sha, true);
       delete state.pendingChanges[targetPath];
@@ -5075,16 +5158,8 @@
         return;
       }
       await applySavedFile(info.path, localContent, res.sha, isBase64);
-      invalidateFileLookup();
-      await idbPut('meta', { key: getVaultScope(), blobs: state.files, updatedAt: Date.now() });
       delete state.pendingChanges[info.path];
-      state.conflictInfo = null;
-      closeConflictModal();
-      els.conflictBanner.classList.add('hidden');
-      updateDirtyState();
-      renderFileTree();
-      renderBacklinks();
-      updateIndexStatusUI();
+      await syncAfterCommit(false);
       const rest = Object.keys(state.pendingChanges).length;
       showToast(rest > 0 ? `덮어쓰기 완료 (남은 변경 ${rest}건 — 저장 버튼을 다시 눌러주세요)` : `내 수정본으로 덮어쓰기 완료`, 'success');
     } catch (err) {
@@ -6246,7 +6321,7 @@
           item('copy-wikilink', icons.copyLink, '링크 복사')
         ].join('')
         : [
-          item('open-file', getTabIcon('.md'), '열기'),
+          item('open-file', getTabIcon(targetPath), '열기'),
           item('open-file-new-tab', icons.newTab, '새 탭에서 열기'),
           item('reveal-file', icons.reveal, '탐색기에서 파일 보기'),
           item('replace-file', icons.upload, '수정본 업로드 (덮어쓰기)'),
@@ -6703,14 +6778,21 @@
     if (!state.useBrowserHistory) return;
     if (e.state?.gvEpoch !== state.navEpoch) return;
     const activeTab = getActiveTab();
-    if (activeTab && activeTab.historyIndex > 0 && e.state?.gvTabId !== activeTab.id) {
-      activeTab.historyIndex -= 1;
-      syncNavPointersFromTab(activeTab);
-      history.replaceState(
-        { gvEpoch: state.navEpoch, gvTabId: activeTab.id, gvNavIndex: activeTab.historyIndex },
-        ''
-      );
-      openHistoryEntry(activeTab.history[activeTab.historyIndex]);
+    if (activeTab && e.state?.gvTabId !== activeTab.id) {
+      if (activeTab.historyIndex > 0) {
+        activeTab.historyIndex -= 1;
+        syncNavPointersFromTab(activeTab);
+        history.replaceState(
+          { gvEpoch: state.navEpoch, gvTabId: activeTab.id, gvNavIndex: activeTab.historyIndex },
+          ''
+        );
+        openHistoryEntry(activeTab.history[activeTab.historyIndex]);
+      } else {
+        history.replaceState(
+          { gvEpoch: state.navEpoch, gvTabId: activeTab.id, gvNavIndex: activeTab.historyIndex },
+          ''
+        );
+      }
       return;
     }
     const idx = e.state?.gvNavIndex;
@@ -6761,16 +6843,20 @@
   });
 
   // 뷰 모드 전환
-  document.querySelectorAll('.view-mode-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      if (isReadOnlyMobile()) return;
-      state.viewMode = btn.dataset.mode;
-      state.settings.viewMode = state.viewMode;
-      const curTab = getActiveTab();
-      if (curTab) curTab.viewMode = state.viewMode;
-      saveAppSettings();
-      applyViewMode();
-    });
+  const setViewMode = (mode) => {
+    if (isReadOnlyMobile()) return;
+    state.viewMode = mode;
+    state.settings.viewMode = mode;
+    const curTab = getActiveTab();
+    if (curTab) curTab.viewMode = mode;
+    saveAppSettings();
+    applyViewMode();
+  };
+  els.btnSplitView?.addEventListener('click', () => {
+    setViewMode(state.viewMode === 'split' ? 'preview' : 'split');
+  });
+  els.btnToggleViewMode?.addEventListener('click', () => {
+    setViewMode(state.viewMode === 'preview' ? 'edit' : 'preview');
   });
 
   // 해상도 축소 시 분할 뷰 자동 전환 (1024px 미만)

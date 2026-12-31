@@ -5,20 +5,20 @@ const SW_KEY = 'ghConfig';
 
 const MIME_MAP = {
   html: 'text/html; charset=utf-8',
-  htm:  'text/html; charset=utf-8',
-  js:   'application/javascript; charset=utf-8',
-  mjs:  'application/javascript; charset=utf-8',
-  css:  'text/css; charset=utf-8',
+  htm: 'text/html; charset=utf-8',
+  js: 'application/javascript; charset=utf-8',
+  mjs: 'application/javascript; charset=utf-8',
+  css: 'text/css; charset=utf-8',
   json: 'application/json; charset=utf-8',
-  txt:  'text/plain; charset=utf-8',
-  svg:  'image/svg+xml',
-  png:  'image/png',
-  jpg:  'image/jpeg',
+  txt: 'text/plain; charset=utf-8',
+  svg: 'image/svg+xml',
+  png: 'image/png',
+  jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
-  gif:  'image/gif',
+  gif: 'image/gif',
   webp: 'image/webp',
   woff: 'font/woff',
-  woff2:'font/woff2',
+  woff2: 'font/woff2',
 };
 
 let ghConfig = null; // { owner, repo, branch, token }
@@ -105,9 +105,10 @@ async function handlePreviewRead(reqUrl, scopeUrl) {
   }
 
   const filePath = getPreviewPath(reqUrl, scopeUrl);
+  const bust = reqUrl.searchParams.get('v') || Date.now();
   const apiUrl =
     `https://api.github.com/repos/${cfg.owner}/${cfg.repo}` +
-    `/contents/${encodePath(filePath)}?ref=${encodeURIComponent(cfg.branch || 'main')}`;
+    `/contents/${encodePath(filePath)}?ref=${encodeURIComponent(cfg.branch || 'main')}&_=${encodeURIComponent(bust)}`;
 
   const res = await fetch(apiUrl, {
     headers: {

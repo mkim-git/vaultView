@@ -39,15 +39,15 @@
     };
   </script>
 
-  <!-- Google Fonts & Marked.js -->
+  <!-- Google Fonts, Marked.js, DOMPurify & PDF.js -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+KR:wght@400;500;600;700&display=swap"
     rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
-  <!-- 검증된 DOMPurify 버전을 로드하면 renderPreview()의 sanitize 분기가 자동 활성화됨 -->
-  <script src="DOMPURIFY_VERIFIED_URL"></script>
+  <!-- 실제 검증된 DOMPurify CDN URL(권장: integrity·crossorigin 포함)로 교체 필요 -->
+  <script src="검증된_DOMPURIFY_CDN_URL" crossorigin="anonymous"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script>
     if (window.pdfjsLib) {
@@ -104,7 +104,7 @@
         </div>
       </div>
 
-      <!-- 검색 -->
+      <!-- 검색 & 빠른 도구 모음 -->
       <div
         class="px-2.5 py-1.5 min-h-[37px] flex flex-col justify-center gap-2 border-b border-gray-200 dark:border-obsidian-border shrink-0">
         <div id="searchBarRow" class="relative hidden">
@@ -258,12 +258,10 @@
             <!-- 뷰 모드 전환 -->
             <div
               class="edit-only flex items-center bg-gray-100 dark:bg-obsidian-surface p-0.5 rounded-lg border border-gray-200 dark:border-obsidian-border">
-              <button data-mode="edit"
-                class="view-mode-btn px-2 sm:px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap transition">편집</button>
-              <button data-mode="split"
-                class="view-mode-btn hidden lg:inline-flex px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap transition">분할</button>
-              <button data-mode="preview"
-                class="view-mode-btn px-2 sm:px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap transition">미리보기</button>
+              <button id="btnSplitView" type="button" title="분할 모드로 전환" aria-label="분할 모드로 전환" aria-pressed="false"
+                class="hidden lg:inline-flex items-center justify-center px-3 py-1.5 rounded-md transition text-gray-500 dark:text-obsidian-muted hover:text-gray-900 dark:hover:text-white"></button>
+              <button id="btnToggleViewMode" type="button" title="편집 모드로 전환" aria-label="편집 모드로 전환" aria-pressed="false"
+                class="inline-flex items-center justify-center px-3 py-1.5 rounded-md transition text-gray-500 dark:text-obsidian-muted hover:text-gray-900 dark:hover:text-white"></button>
             </div>
 
             <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
@@ -280,7 +278,7 @@
 
               <!-- 현재 파일 메뉴 버튼 -->
               <button id="btnFileMenu" disabled
-                class="relative p-1.5 rounded-lg text-gray-500 hover:text-violet-600 hover:bg-violet-50 dark:text-obsidian-muted dark:hover:text-violet-300 dark:hover:bg-violet-950/40 disabled:opacity-35 disabled:cursor-not-allowed transition"
+                class="p-1.5 rounded-lg text-gray-500 hover:text-violet-600 hover:bg-violet-50 dark:text-obsidian-muted dark:hover:text-violet-300 dark:hover:bg-violet-950/40 disabled:opacity-35 disabled:cursor-not-allowed transition"
                 title="파일 메뉴">
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <circle cx="12" cy="5" r="1.5" fill="currentColor" stroke="none" />
@@ -350,7 +348,7 @@
 
         <!-- 에디터 패널 -->
         <section id="editorPane"
-          class="edit-only hidden flex-1 flex flex-col min-w-0 h-full pb-[env(safe-area-inset-bottom)] border-r border-gray-200 dark:border-obsidian-border bg-white dark:bg-obsidian-bg">
+          class="edit-only hidden flex-1 flex flex-col min-w-0 h-full pb-[env(safe-area-inset-bottom)] border-r border-gray-200 dark:border-obsidian-border bg-white dark:bg-[#191919]">
           <textarea id="markdownEditor" spellcheck="false" placeholder="여기에 마크다운을 입력하세요..."
             class="flex-1 w-full p-4 sm:p-5 md:p-7 lg:p-6 xl:p-8 2xl:p-10 bg-transparent text-base sm:text-[13px] leading-[1.6] font-mono focus:outline-none text-gray-900 dark:text-obsidian-text"></textarea>
         </section>
@@ -634,7 +632,8 @@
             title="닫기 (ESC)">✕</button>
         </div>
       </div>
-      <iframe id="htmlPreviewFrame" title="HTML 미리보기" class="flex-1 min-h-0 w-full bg-white border-0"></iframe>
+      <iframe id="htmlPreviewFrame" title="HTML 미리보기" sandbox="allow-scripts allow-forms allow-popups"
+        class="flex-1 min-h-0 w-full bg-white border-0"></iframe>
     </div>
   </div>
 
