@@ -1044,9 +1044,12 @@
     }
   }
 
-  function getFileCountText() {
-    const basePart = state.baseFiles.length > 0 ? ` · DB ${state.baseFiles.length}개` : '';
-    return `노트 ${state.mdFiles.length}개${basePart}`;
+  function getFileCountHtml() {
+    const notePart = `<span class="inline-flex items-center gap-0.5">${getTabIcon('.md')}<span>${state.mdFiles.length}</span></span>`;
+    const basePart = state.baseFiles.length > 0
+      ? `<span class="mx-1">·</span><span class="inline-flex items-center gap-0.5">${getTabIcon('.base.json')}<span>${state.baseFiles.length}</span></span>`
+      : '';
+    return `${notePart}${basePart}`;
   }
 
   let vaultPropSeq = 0;
@@ -1162,7 +1165,8 @@
     const btn = els.btnIndexVault;
     if (!btn) return;
     const needsIndex = total > 0 && uncachedCount > 0;
-    btn.textContent = needsIndex ? '전체 인덱싱' : getFileCountText();
+    if (needsIndex) btn.textContent = '전체 인덱싱';
+    else btn.innerHTML = getFileCountHtml();
     btn.title = needsIndex
       ? `미캐싱 노트 ${uncachedCount}개 — 클릭하여 전체 인덱싱`
       : (isFullyIndexed ? '인덱싱 완료 (클릭하여 다시 확인)' : '클릭하여 전체 인덱싱');
