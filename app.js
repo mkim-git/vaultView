@@ -6395,20 +6395,7 @@
       return Number.isNaN(d.getTime()) ? '' : formatTemplaterDate('MM-DD HH:mm', d);
     };
 
-    // 1) version.json 우선 조회 (있을 경우)
-    try {
-      const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
-      if (res.ok) {
-        const data = await res.json();
-        const time = formatCommitTime(data.date || data.updatedAt);
-        const text = time || 'unknown';
-        el.textContent = text;
-        el.title = [time, data.message].filter(Boolean).join(' | ') || 'unknown';
-        return;
-      }
-    } catch { }
-
-    // 2) 로컬 개발 환경 (Live Server 등)
+    // 1) 로컬 개발 환경 (Live Server 등)
     const host = location.hostname;
     if (host === 'localhost' || host === '127.0.0.1' || location.protocol === 'file:') {
       el.textContent = 'local · dev';
@@ -6416,7 +6403,7 @@
       return;
     }
 
-    // 3) GitHub Pages 배포 시 최신 커밋 자동 조회
+    // 2) GitHub Pages 배포 시 최신 커밋 자동 조회
     if (host.endsWith('.github.io')) {
       const owner = host.replace(/\.github\.io$/, '');
       const repo = location.pathname.split('/').filter(Boolean)[0] || `${owner}.github.io`;
