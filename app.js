@@ -409,7 +409,7 @@
     viewMode: (isReadOnlyMobile() || window.innerWidth < 1024) ? 'preview' : 'split',
     searchQuery: '',
     propPanelOpen: false,
-    frontmatterCollapsed: false,
+    frontmatterCollapsed: true,
     confirmCallback: null,
     explorerModalCallback: null,
     contextMenuTargetEl: null,
@@ -693,7 +693,7 @@
   }
 
   function clearActiveEditorState() {
-    closePropDrawer();
+    clearTimeout(fmAddSuggestTimer);
     state.activePath = null;
     state.activeSha = null;
     state.originalContent = '';
@@ -1837,8 +1837,11 @@
       (Array.isArray(v) ? v : [v]).some(item => String(item ?? '').includes('[['))
     );
 
-    if (readOnly && !(hasNote && count > 0) && state.propPanelOpen) {
-      closePropDrawer();
+    if (state.propPanelOpen) {
+      const shouldShow = hasNote && count > 0;
+      els.propertiesPanel.inert = !shouldShow;
+      els.propertiesPanel.classList.toggle('hidden', !shouldShow);
+      els.propDrawerBackdrop.classList.toggle('hidden', !shouldShow);
     }
     if (rc.title !== nextTitle) {
       els.propPanelTitle.textContent = nextTitle;
@@ -4659,7 +4662,7 @@
         state.viewMode = 'preview';
         els.currentFileTitle.textContent = getBaseName(path);
         els.currentFilePath.textContent = path;
-        closePropDrawer();
+        clearTimeout(fmAddSuggestTimer);
         renderFrontmatter(null);
         els.backlinksContainer.classList.remove('hidden');
         if (ext === 'pdf') {
@@ -4714,7 +4717,7 @@
       state.originalContent = state.originalContents[path] ?? '';
       bindActiveTabForOpen(path, options);
       resetInlineEditState();
-      if (isBase) closePropDrawer();
+      if (isBase) clearTimeout(fmAddSuggestTimer);
       els.markdownEditor.value = content;
       els.currentFileTitle.textContent = isBase ? getBaseDisplayName(path) : getNoteTitleFromPath(path);
       els.currentFilePath.textContent = path;
