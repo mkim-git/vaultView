@@ -161,14 +161,14 @@
   function findVaultFileForTemplater(target) {
     const clean = normKey(String(target || '').trim().replace(/^\/+|\/+$/g, ''));
     if (!clean) return null;
-    const all = getAllFilePaths();
-    return all.find(p => {
-      const np = normKey(p);
-      return np === clean || np === `${clean}.json` || np === `${clean}.md`;
-    }) || all.find(p => {
-      const base = normKey(getBaseName(p));
-      return base === clean || base === `${clean}.json` || base === `${clean}.md`;
-    }) || null;
+    const { exactMap, baseNameMap } = getFileLookup();
+    return exactMap.get(clean)
+      || exactMap.get(`${clean}.md`)
+      || exactMap.get(`${clean}.json`)
+      || baseNameMap.get(clean)
+      || baseNameMap.get(`${clean}.md`)
+      || baseNameMap.get(`${clean}.json`)
+      || null;
   }
 
   async function readVaultFileForTemplater(path) {
@@ -183,33 +183,110 @@
       return state.noteCache[path].content;
     }
     const res = await readNote(path);
-    await indexNoteContent(path, res.content, res.sha, true);
+    indexNoteContent(path, res.content, res.sha, true); // 메모리 반영은 즉시, IDB 쓰기는 비블로킹
     return res.content;
   }
 
-  function templaterSuggester(displayItems, values, placeholder = '항목 선택') {
+  function ensureTpModalStyle() {
+    if (document.getElementById('tp-modal-perf-style')) return;
+    const style = document.createElement('style');
+    style.id = 'tp-modal-perf-style';
+    style.textContent =
+      '.tp-suggester-list{contain:layout paint;overscroll-behavior:contain}' +
+      '.tp-suggester-item{display:block;content-visibility:auto;contain-intrinsic-size:auto 32px}';
+    document.head.appendChild(style);
+  }
+
+  function templaterPrompt(text, defaultVal = '') {
     return new Promise((resolve) => {
       const overlay = document.createElement('div');
-      overlay.className = 'fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4';
+      overlay.className = 'fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4';
+      overlay.innerHTML = `
+        <div class="w-full max-w-sm flex flex-col rounded-2xl bg-white dark:bg-obsidian-surface border border-gray-200 dark:border-obsidian-border shadow-2xl overflow-hidden">
+          <div class="px-4 py-3 border-b border-gray-200 dark:border-obsidian-border flex items-center justify-between shrink-0">
+            <span class="text-xs font-bold whitespace-pre-wrap break-words">${escapeHtml(String(text || '입력'))}</span>
+            <button type="button" data-tp-cancel class="p-1 text-gray-500 hover:bg-gray-100 dark:hover:bg-white/10 rounded-lg shrink-0">✕</button>
+          </div>
+          <div class="p-4 space-y-3">
+            <input type="text" data-tp-input value="${escapeHtml(String(defaultVal ?? ''))}" class="w-full px-3 py-2 text-xs rounded-lg bg-gray-50 dark:bg-obsidian-bg border border-gray-300 dark:border-obsidian-border focus:outline-none focus:border-violet-500 text-gray-900 dark:text-gray-100" />
+            <div class="flex justify-end gap-1.5">
+              <button type="button" data-tp-cancel class="px-3 py-1.5 text-xs rounded-lg hover:bg-gray-100 dark:hover:bg-white/10">취소</button>
+              <button type="button" data-tp-ok class="px-3 py-1.5 text-xs font-medium rounded-lg bg-violet-600 hover:bg-violet-700 text-white">확인</button>
+            </div>
+          </div>
+        </div>
+      `;
+      const input = overlay.querySelector('[data-tp-input]');
+      let settled = false;
+      let downOnOverlay = false;
+      const cleanup = (val) => {
+        if (settled) return;
+        settled = true;
+        document.removeEventListener('keydown', onKeydown, true);
+        overlay.remove();
+        requestAnimationFrame(() => resolve(val));
+      };
+      const onKeydown = (e) => {
+        if (e.isComposing || e.keyCode === 229) return;
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          cleanup('');
+        } else if (e.key === 'Enter' && e.target === input) {
+          e.preventDefault();
+          e.stopPropagation();
+          cleanup(input.value);
+        }
+      };
+      overlay.addEventListener('pointerdown', (e) => {
+        downOnOverlay = e.target === overlay;
+      });
+      overlay.addEventListener('click', (e) => {
+        if ((e.target === overlay && downOnOverlay) || e.target.closest('[data-tp-cancel]')) {
+          return cleanup('');
+        }
+        if (e.target.closest('[data-tp-ok]')) {
+          return cleanup(input.value);
+        }
+      });
+      document.addEventListener('keydown', onKeydown, true);
+      document.body.appendChild(overlay);
+      input.focus();
+      if (input.value) input.select();
+    });
+  }
+
+  function templaterSuggester(displayItems, values, placeholder = '항목 선택') {
+    ensureTpModalStyle();
+    return new Promise((resolve) => {
+      const overlay = document.createElement('div');
+      overlay.className = 'fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4';
       overlay.innerHTML = `
         <div class="w-full max-w-sm max-h-[90vh] max-h-[90dvh] flex flex-col rounded-2xl bg-white dark:bg-obsidian-surface border border-gray-200 dark:border-obsidian-border shadow-2xl overflow-hidden">
           <div class="px-4 py-3 border-b border-gray-200 dark:border-obsidian-border flex items-center justify-between shrink-0">
             <span class="text-xs font-bold truncate">${escapeHtml(placeholder || '항목 선택')}</span>
             <button type="button" data-tp-cancel class="p-1 text-gray-500 hover:bg-gray-100 dark:hover:bg-white/10 rounded-lg">✕</button>
           </div>
-          <div class="flex-1 min-h-0 max-h-72 overflow-y-auto p-2 space-y-1">
+          <div class="tp-suggester-list flex-1 min-h-0 max-h-72 overflow-y-auto p-2 space-y-1">
             ${displayItems.map((label, i) => `
-              <button type="button" data-tp-idx="${i}" class="w-full text-left px-3 py-2 text-xs rounded-lg hover:bg-violet-50 hover:text-violet-700 dark:hover:bg-violet-600/20 dark:hover:text-violet-200 transition">${escapeHtml(label)}</button>
+              <button type="button" data-tp-idx="${i}" class="tp-suggester-item w-full text-left px-3 py-2 text-xs rounded-lg hover:bg-violet-50 hover:text-violet-700 dark:hover:bg-violet-600/20 dark:hover:text-violet-200">${escapeHtml(label)}</button>
             `).join('')}
           </div>
         </div>
       `;
+      let settled = false;
+      let downOnOverlay = false;
       const cleanup = (val) => {
+        if (settled) return;
+        settled = true;
         overlay.remove();
-        resolve(val);
+        requestAnimationFrame(() => resolve(val));
       };
+      overlay.addEventListener('pointerdown', (e) => {
+        downOnOverlay = e.target === overlay;
+      });
       overlay.addEventListener('click', (e) => {
-        if (e.target === overlay || e.target.closest('[data-tp-cancel]')) return cleanup(null);
+        if ((e.target === overlay && downOnOverlay) || e.target.closest('[data-tp-cancel]')) return cleanup(null);
         const btn = e.target.closest('[data-tp-idx]');
         if (btn) cleanup(values[Number(btn.dataset.tpIdx)]);
       });
@@ -248,8 +325,7 @@
       },
       system: {
         prompt: async (text, defaultVal = '') => {
-          const res = window.prompt(String(text || '입력'), String(defaultVal ?? ''));
-          return res === null ? '' : res;
+          return await templaterPrompt(text, defaultVal);
         },
         suggester: async (items, values, _throwOnCancel = false, placeholder = '항목 선택') => {
           const display = Array.isArray(items) ? items : [];
@@ -986,6 +1062,7 @@
     const allFiles = getAllFilePaths();
     const exactMap = new Map();
     const nameMap = new Map();
+    const baseNameMap = new Map();
     const looseMap = new Map();
     const blobMap = new Map();
     for (const f of state.files) blobMap.set(f.path, f);
@@ -994,6 +1071,7 @@
       if (!exactMap.has(np)) exactMap.set(np, p);
       const titleLower = normKey(getNoteTitleFromPath(p));
       const baseLower = normKey(getBaseName(p));
+      if (!baseNameMap.has(baseLower)) baseNameMap.set(baseLower, p);
       if (!nameMap.has(titleLower)) nameMap.set(titleLower, p);
       if (!nameMap.has(baseLower)) nameMap.set(baseLower, p);
       if (isBaseFile(p)) {
@@ -1005,7 +1083,7 @@
       if (!looseMap.has(lp)) looseMap.set(lp, p);
       if (!looseMap.has(lt)) looseMap.set(lt, p);
     }
-    state.fileLookup = { exactMap, nameMap, looseMap, blobMap };
+    state.fileLookup = { exactMap, nameMap, baseNameMap, looseMap, blobMap };
     return state.fileLookup;
   }
 
@@ -1514,7 +1592,7 @@
   }
 
   async function indexNoteContent(path, content, sha, persist = true) {
-    if (isBaseFile(path)) {
+    if (!isMdFile(path)) {
       state.noteCache[path] = { sha, content, frontmatter: {}, tags: [], links: [], body: content };
     } else {
       const meta = extractNoteMeta(content);
@@ -1526,9 +1604,9 @@
         links: meta.links,
         body: meta.body
       };
+      invalidateBacklinksCache();
+      invalidateVaultPropCache();
     }
-    invalidateBacklinksCache();
-    if (isMdFile(path)) invalidateVaultPropCache();
     if (persist && state.mode === 'github') {
       const scope = getVaultScope();
       await idbPut('notes', { key: `${scope}::${path}`, scope, path, sha, content, updatedAt: Date.now() });
@@ -3819,13 +3897,19 @@
   function stageBaseTextUpdate(path, nextRaw, syncEditor = true) {
     if (isReadOnlyMobile()) return;
     const prevContent = state.pendingChanges[path]?.content ?? state.originalContent;
+    const prevPendingCount = Object.keys(state.pendingChanges).length;
+    const prevPathDirty = Boolean(state.pendingChanges[path]);
     stageTextMutation(path, nextRaw, state.activeSha, state.originalContent);
-    invalidateBacklinksCache();
-    if (isMdFile(path) && prevContent !== nextRaw) {
+    if (prevContent !== nextRaw && isMdFile(path)) {
+      invalidateBacklinksCache();
       invalidateVaultPropCache();
     }
     if (syncEditor) els.markdownEditor.value = nextRaw;
-    updateDirtyState();
+    const nextPendingCount = Object.keys(state.pendingChanges).length;
+    const nextPathDirty = Boolean(state.pendingChanges[path]);
+    if (prevPendingCount !== nextPendingCount || prevPathDirty !== nextPathDirty) {
+      updateDirtyState();
+    }
   }
 
   function applyBaseGuiSettings(basePath) {
@@ -5001,8 +5085,9 @@
       const isMatched = targetFolder
         ? (folder === targetFolder || folder.startsWith(`${targetFolder}/`))
         : (folder.includes('template') || folder.includes('템플릿'));
+      if (!isMatched) continue;
       const rec = getEffectiveNoteRecord(path);
-      if (isMatched && rec) {
+      if (rec) {
         vaultTemplates.push({
           id: `vault:${path}`,
           name: getNoteTitleFromPath(path),
@@ -5176,9 +5261,11 @@
   function refreshExplorerViews() {
     updateDirtyState();
     renderFileTree();
-    renderBacklinks();
     updateIndexStatusUI();
     applyViewMode();
+    if (!state.activePath || state.viewMode === 'edit' || (!isMdFile(state.activePath) && !isBaseFile(state.activePath))) {
+      renderBacklinks();
+    }
   }
 
   function stageFileDelete(path, knownSha = null) {
@@ -6595,9 +6682,11 @@
     const btn = e.target.closest('button[data-pick-template-id]');
     if (!btn) return;
     const tplId = btn.dataset.pickTemplateId;
-    const tpl = getAvailableTemplates().find(t => t.id === tplId);
+    const tplBody = tplId.startsWith('vault:')
+      ? (getEffectiveNoteRecord(tplId.slice(6))?.content ?? null)
+      : (BUILTIN_TEMPLATES.find(t => t.id === tplId)?.body ?? null);
     closeTemplatePickerModal();
-    if (tpl) createNewNote('', '무제', tpl.body);
+    if (tplBody !== null) createNewNote('', '무제', tplBody);
   });
 
   // 뷰 모드 전환
