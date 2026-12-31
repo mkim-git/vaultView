@@ -518,9 +518,7 @@
     els.confirmTitle.textContent = title;
     setTextWithDetail(els.confirmMessage, message, detail);
     els.btnConfirmOk.textContent = okText;
-    els.btnConfirmOk.className = isDanger
-      ? 'px-4 py-1.5 text-xs font-medium rounded-lg bg-red-600 hover:bg-red-700 text-white transition'
-      : 'px-4 py-1.5 text-xs font-medium rounded-lg bg-violet-600 hover:bg-violet-700 text-white transition';
+    els.btnConfirmOk.dataset.danger = String(Boolean(isDanger));
     state.confirmCallback = onConfirm;
     setModalOpen(els.confirmModal, true);
   }
@@ -1168,10 +1166,7 @@
     btn.title = needsIndex
       ? `미캐싱 노트 ${uncachedCount}개 — 클릭하여 전체 인덱싱`
       : (isFullyIndexed ? '인덱싱 완료 (클릭하여 다시 확인)' : '클릭하여 전체 인덱싱');
-    btn.className = `inline-flex items-center leading-normal ${needsIndex
-      ? 'text-amber-600 dark:text-amber-400'
-      : 'text-gray-500 dark:text-obsidian-muted'
-      } hover:underline disabled:opacity-60 disabled:no-underline transition`;
+    btn.dataset.indexState = needsIndex ? 'needs-index' : 'idle';
   }
 
   async function indexAllNotes(forceAll = false) {
@@ -1201,7 +1196,7 @@
 
     const setProgress = () => {
       els.btnIndexVault.textContent = `인덱싱 중... (${done}/${queue.length})`;
-      els.btnIndexVault.className = 'inline-flex items-center leading-normal text-emerald-600 dark:text-emerald-400 disabled:opacity-80 disabled:no-underline transition';
+      els.btnIndexVault.dataset.indexState = 'indexing';
     };
     setProgress();
 
@@ -4487,10 +4482,6 @@
       els.btnSplitView.title = splitTitle;
       els.btnSplitView.setAttribute('aria-label', splitTitle);
       els.btnSplitView.setAttribute('aria-pressed', String(isSplit));
-      els.btnSplitView.className = `hidden lg:inline-flex items-center justify-center px-3.5 py-1.5 rounded-md transition ${isSplit
-        ? 'bg-white dark:bg-obsidian-bg text-violet-600 dark:text-violet-400 shadow-sm'
-        : 'text-gray-500 dark:text-obsidian-muted hover:text-gray-900 dark:hover:text-white'
-        }`;
     }
     if (els.btnToggleViewMode) {
       const isToggleActive = !isSplit;
@@ -4499,10 +4490,6 @@
       els.btnToggleViewMode.setAttribute('aria-pressed', String(isToggleActive));
       els.btnToggleViewMode.title = title;
       els.btnToggleViewMode.setAttribute('aria-label', title);
-      els.btnToggleViewMode.className = `inline-flex items-center justify-center px-3.5 py-1.5 rounded-md transition ${isToggleActive
-        ? 'bg-white dark:bg-obsidian-bg text-violet-600 dark:text-violet-400 shadow-sm'
-        : 'text-gray-500 dark:text-obsidian-muted hover:text-gray-900 dark:hover:text-white'
-        }`;
     }
 
     if (!state.activePath) {
