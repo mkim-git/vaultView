@@ -541,6 +541,7 @@
       (!rc.hasLinks || (state.fileLookup && rc.fileLookupRef === state.fileLookup));
     if (isUpToDate && readOnly && rc.count === 0) return;
     state.propPanelOpen = true;
+    els.propertiesPanel.inert = false;
     els.propertiesPanel.classList.remove('translate-x-full');
     els.propDrawerBackdrop.classList.remove('hidden');
     if (!isUpToDate) {
@@ -549,8 +550,11 @@
   }
 
   function closePropDrawer() {
+    clearTimeout(fmAddSuggestTimer);
     state.propPanelOpen = false;
     state.frontmatterEditingKey = null;
+    state.frontmatterAdding = false;
+    els.propertiesPanel.inert = true;
     els.propertiesPanel.classList.add('translate-x-full');
     els.propDrawerBackdrop.classList.add('hidden');
   }
@@ -1025,13 +1029,13 @@
       if (options.restoreLast && !state.activePath) {
         await restoreLastScreen();
       }
-      if (options.restoreLast && state.tabs.length === 0) {
-        openNewEmptyTab({ replaceHistory: true });
-      }
       await indexAllNotes(false);
     } catch (err) {
       showToast(`동기화 오류: ${err.message}`, 'error');
     } finally {
+      if (options.restoreLast && state.tabs.length === 0) {
+        openNewEmptyTab({ replaceHistory: true });
+      }
       setSyncSpinning(false);
     }
   }
@@ -1401,8 +1405,20 @@
     return `---${eol}${lines.join(eol)}${eol}---${eol}${body}`;
   }
 
+  function unwrapNotePropKey(rawProp) {
+    const s = String(rawProp || '').trim();
+    const bracket = s.match(/^note\[(?:"((?:\\.|[^"\\])*)"|'((?:\\'|''|[^'])*)')\]$/);
+    if (bracket) {
+      if (bracket[1] !== undefined) {
+        try { return JSON.parse(`"${bracket[1]}"`); } catch { return bracket[1]; }
+      }
+      return bracket[2].replace(/''/g, "'").replace(/\\'/g, "'");
+    }
+    return s.replace(/^note\./, '');
+  }
+
   function resolveFmKey(fm, rawKey) {
-    const clean = String(rawKey || '').trim().replace(/^note\./, '');
+    const clean = unwrapNotePropKey(rawKey);
     if (fm && Object.prototype.hasOwnProperty.call(fm, clean)) return clean;
     const norm = clean.normalize('NFC');
     const hit = fm ? Object.keys(fm).find(k => k.normalize('NFC') === norm) : null;
@@ -1430,13 +1446,10 @@
     return items;
   }
 
-  function parseFmValueByType(rawVal, type, prevVal) {
+  function parseFmValueByType(rawVal, type) {
     if (type === 'bool') return Boolean(rawVal);
     const trimmed = String(rawVal ?? '').trim();
     if (type === 'list') return parseFmListInput(trimmed);
-    if (typeof prevVal === 'number' && /^-?(?:\d+\.?\d*|\.\d+)$/.test(trimmed)) {
-      return Number(trimmed);
-    }
     return trimmed;
   }
 
@@ -2342,17 +2355,13 @@
         return nt === target || nt.startsWith(`${target}/`);
       });
     };
-    const fileTags = [...tags];
-    Object.defineProperties(fileTags, {
-      contains: { value: (...args) => args.flat().some(matchTag) }
-    });
     const ctx = {
       file: {
         ...fileMeta,
         size: blob?.size ?? null,
         mtime: null,
         ctime: null,
-        tags: fileTags,
+        tags: [...tags],
         links,
         get backlinks() {
           return (backlinksMap || getBacklinksIndex().pathsMap).get(path) || [];
@@ -2485,7 +2494,7 @@
     const key = String(rawProp || '').trim();
     const props = baseConfig?.properties;
     if (props && typeof props === 'object') {
-      const stripped = key.replace(/^note\./, '');
+      const stripped = unwrapNotePropKey(key);
       const meta = props[key] || props[stripped] || props[`note.${stripped}`];
       if (meta && typeof meta === 'object' && meta.displayName) return String(meta.displayName);
     }
@@ -2495,7 +2504,7 @@
       'file.size': '크기', 'file.mtime': '수정일', 'file.ctime': '생성일'
     };
     if (defaults[key]) return defaults[key];
-    return key.replace(/^(note|formula)\./, '');
+    return unwrapNotePropKey(key).replace(/^formula\./, '');
   }
 
   function compareBaseSortValues(av, bv, dir = 'ASC') {
@@ -2909,7 +2918,7 @@
                 if (isGroupPropField(f)) {
                   return `<div class="flex items-center justify-between gap-2 text-[11px]">
                         <span class="text-gray-400 dark:text-obsidian-muted shrink-0">${escapeHtml(getBasePropLabel(f, baseConfig))}</span>
-                        <select data-base-kanban-move-select="${escapeHtml(r.path)}" data-base-kanban-prop="${escapeHtml(view.groupBy.property)}" data-base-kanban-from="${escapeHtml(g.key)}" class="min-w-0 max-w-[65%] px-1.5 py-0.5 text-[10px] rounded bg-gray-50 dark:bg-obsidian-bg border border-gray-200 dark:border-obsidian-border text-gray-600 dark:text-gray-300 focus:outline-none focus:border-violet-500">
+                        <select data-base-kanban-move-select="${escapeHtml(r.path)}" data-base-kanban-prop="${escapeHtml(view.groupBy.property)}" class="min-w-0 max-w-[65%] px-1.5 py-0.5 text-[10px] rounded bg-gray-50 dark:bg-obsidian-bg border border-gray-200 dark:border-obsidian-border text-gray-600 dark:text-gray-300 focus:outline-none focus:border-violet-500">
                           ${groups.map(opt => {
                     const optVal = opt.key === '(없음)' ? '' : (typeof opt.rawVal === 'string' ? opt.rawVal : opt.key);
                     return `<option value="${escapeHtml(optVal)}" data-empty="${opt.key === '(없음)' ? '1' : '0'}" ${opt.key === g.key ? 'selected' : ''}>${escapeHtml(opt.key)}</option>`;
@@ -3101,8 +3110,14 @@
       const rawVal = view.groupBy ? getBaseSortValue(row.ctx, view.groupBy.property) : null;
       const rawKey = view.groupBy ? getBaseGroupKey(rawVal) : '전체';
       const gKey = orderCanonical?.get(normBaseGroupKey(rawKey)) || rawKey;
-      if (!groupMap.has(gKey)) groupMap.set(gKey, { key: gKey, rawVal: gKey === '(없음)' ? null : rawVal, items: [] });
-      groupMap.get(gKey).items.push(row);
+      let group = groupMap.get(gKey);
+      if (!group) {
+        group = { key: gKey, rawVal: gKey === '(없음)' ? null : rawVal, items: [] };
+        groupMap.set(gKey, group);
+      } else if (group.items.length === 0 && gKey !== '(없음)' && typeof rawVal === 'string') {
+        group.rawVal = rawVal;
+      }
+      group.items.push(row);
     }
     return sortBaseGroups([...groupMap.values()], view);
   }
@@ -3177,7 +3192,7 @@
   }
 
   function normBasePropKey(rawProp) {
-    return String(rawProp || '').trim().replace(/^note\./, '').normalize('NFC');
+    return unwrapNotePropKey(rawProp).normalize('NFC');
   }
 
   const normBaseGroupKey = (val) => normKey(String(val ?? '').trim());
@@ -4154,6 +4169,13 @@
         pendingBaseEmbeds.push({ id, path: resolved, subpath, raw: cleanName });
         return `<div id="${id}" data-base-embed="1" class="my-3 px-3 py-2 rounded-lg border border-gray-200 dark:border-obsidian-border bg-white/60 dark:bg-obsidian-surface/60 text-xs text-gray-500 dark:text-obsidian-muted flex items-center gap-1.5"><span class="shrink-0">${getTabIcon(resolved)}</span><span>${escapeHtml(cleanName)} 불러오는 중...</span></div>`;
       }
+      const assetExt = getFileExt(resolved || cleanName);
+      if (assetExt && !['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif', 'bmp', 'ico'].includes(assetExt)) {
+        if (resolved) {
+          return `<a class="wikilink" data-wikilink-path="${escapeHtml(resolved)}">📎 ${escapeHtml(cleanName)}</a>`;
+        }
+        return `<span class="inline-block px-2 py-1 text-xs rounded-md bg-gray-200 dark:bg-obsidian-surface text-gray-500">📎 첨부파일을 찾을 수 없음: ${escapeHtml(cleanName)}</span>`;
+      }
       const id = `asset-img-${pendingAssets.length}`;
       pendingAssets.push({ id, name: cleanName });
       return `<img id="${id}" alt="${escapeHtml(cleanName)}" class="opacity-60" />`;
@@ -4440,7 +4462,7 @@
       const active = btn.dataset.mode === state.viewMode;
       btn.className = `view-mode-btn px-2 sm:px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap transition ${btn.dataset.mode === 'split' ? 'hidden lg:inline-flex ' : ''
         }${active
-          ? 'bg-white dark:bg-obsidian-bg text-violet-600 dark:text-violet-400 shadow-xs'
+          ? 'bg-white dark:bg-obsidian-bg text-violet-600 dark:text-violet-400 shadow-sm'
           : 'text-gray-500 dark:text-obsidian-muted hover:text-gray-900 dark:hover:text-white'
         }`;
     });
@@ -4468,6 +4490,8 @@
     if (state.viewMode === 'edit') {
       els.editorPane.classList.remove('hidden');
       els.previewPane.classList.add('hidden');
+      if (isMdFile(state.activePath)) refreshActiveFrontmatter();
+      else renderFrontmatter(null);
     } else if (state.viewMode === 'preview') {
       els.editorPane.classList.add('hidden');
       els.previewPane.classList.remove('hidden');
@@ -4897,8 +4921,27 @@
     }
   }
 
+  function flushPendingInlineEdits() {
+    const activeEl = document.activeElement;
+    if (activeEl?.matches?.('input[data-fm-edit-input]')) {
+      commitFrontmatterEdit(activeEl);
+      return;
+    }
+    if (activeEl?.matches?.('input[data-base-edit-input]')) {
+      commitBaseCellEdit(activeEl);
+      return;
+    }
+    if (state.propPanelOpen && state.frontmatterAdding && els.frontmatterAddBar) {
+      const keyInput = els.frontmatterAddBar.querySelector('[data-fm-add-key]');
+      if ((keyInput?.value || '').trim()) {
+        submitNewFrontmatterProp();
+      }
+    }
+  }
+
   async function saveCurrentNote() {
     if (isReadOnlyMobile()) return;
+    flushPendingInlineEdits();
     const entries = Object.entries(state.pendingChanges)
       .sort((a, b) => (a[1].type === 'delete' ? 1 : 0) - (b[1].type === 'delete' ? 1 : 0));
     if (entries.length === 0) return;
@@ -4950,6 +4993,10 @@
   function openConflictModal() {
     const info = state.conflictInfo;
     if (!info) return;
+    const latestPending = state.pendingChanges[info.path];
+    if (latestPending && (latestPending.type === 'create' || latestPending.type === 'update')) {
+      info.localContent = latestPending.content;
+    }
     els.conflictFilePath.textContent = info.path;
     els.conflictDiffSummary.textContent = '내 수정본과 원격 최신본을 비교하세요. "내 수정본으로 덮어쓰기"는 최신 원격 sha를 기준으로 강제 커밋합니다.';
     const renderPlain = (text) => String(text || '').split(/\r?\n/).map((line, i) =>
@@ -4977,7 +5024,19 @@
       state.conflictInfo = null;
       closeConflictModal();
       els.conflictBanner.classList.add('hidden');
-      await openNote(targetPath, false);
+      const isSameActive = targetPath === state.activePath;
+      await openNote(
+        targetPath,
+        false,
+        isSameActive
+          ? {
+            fromTabSwitch: true,
+            fromHistory: true,
+            restoreScrollTop: els.previewPane.scrollTop,
+            restoreEditorScrollTop: els.markdownEditor.scrollTop
+          }
+          : {}
+      );
       updateIndexStatusUI();
       showToast(`원격 최신본으로 교체 완료: ${getBaseName(targetPath)}`, 'success');
     } catch (err) {
@@ -4993,21 +5052,26 @@
     }
     els.btnConflictOverwrite.disabled = true;
     try {
+      const latestPending = state.pendingChanges[info.path];
+      const localContent = (latestPending && (latestPending.type === 'create' || latestPending.type === 'update'))
+        ? latestPending.content
+        : info.localContent;
+      const isBase64 = Boolean(latestPending?.isBase64 ?? info.isBase64);
       const res = await saveNoteToRemote(
         info.path,
-        info.localContent,
+        localContent,
         info.remoteSha,
         Boolean(info.deletedRemotely),
-        Boolean(info.isBase64)
+        isBase64
       );
       if (res.conflict) {
         const latest = await readNote(info.path, true);
-        state.conflictInfo = { ...info, remoteContent: latest.content, remoteSha: latest.sha, deletedRemotely: false };
+        state.conflictInfo = { ...info, localContent, remoteContent: latest.content, remoteSha: latest.sha, deletedRemotely: false, isBase64 };
         openConflictModal();
         showToast('원격 파일이 다시 변경되었습니다. 최신 비교 내용을 확인해 주세요.', 'warning');
         return;
       }
-      await applySavedFile(info.path, info.localContent, res.sha, Boolean(info.isBase64));
+      await applySavedFile(info.path, localContent, res.sha, isBase64);
       invalidateFileLookup();
       await idbPut('meta', { key: getVaultScope(), blobs: state.files, updatedAt: Date.now() });
       delete state.pendingChanges[info.path];
@@ -5186,9 +5250,10 @@
     const existing = new Set(getAllFilePaths());
     const folder = getFolderFromPath(desiredPath);
     const baseName = getBaseName(desiredPath);
-    const lastDot = baseName.lastIndexOf('.');
-    const stem = lastDot > 0 ? baseName.slice(0, lastDot) : baseName;
-    const ext = lastDot > 0 ? baseName.slice(lastDot) : '';
+    const isBase = isBaseFile(desiredPath);
+    const lastDot = isBase ? -1 : baseName.lastIndexOf('.');
+    const stem = isBase ? baseName.replace(/\.base\.json$/i, '') : (lastDot > 0 ? baseName.slice(0, lastDot) : baseName);
+    const ext = isBase ? '.base.json' : (lastDot > 0 ? baseName.slice(lastDot) : '');
     let idx = 1;
     while (true) {
       const suffix = idx === 1 ? ' - 복사본' : ` - 복사본 ${idx}`;
@@ -6040,7 +6105,9 @@
   }
 
   async function finishDelete(wasActive, closedIdx, toastMsg) {
-    if (wasActive && state.tabs.length > 0) {
+    if (state.tabs.length === 0) {
+      openNewEmptyTab({ replaceHistory: true });
+    } else if (wasActive) {
       await activateTab(state.tabs[Math.min(Math.max(0, closedIdx), state.tabs.length - 1)].id);
     }
     refreshExplorerViews();
@@ -6245,6 +6312,7 @@
     clearBlobCache(targetPath);
     if (isTextNote) {
       invalidateBacklinksCache();
+      invalidateVaultPropCache();
     }
     if (state.activePath === targetPath && isTextNote) {
       els.markdownEditor.value = content;
@@ -6516,7 +6584,7 @@
     els.inputToken.value = state.config.token || '';
     els.inputRepo.value = state.config.repo || DEFAULT_REPO;
     els.inputBranch.value = state.config.branch || 'main';
-    els.inputTemplateFolder.value = state.settings.templateFolder || DEFAULT_TEMPLATE_FOLDER;
+    els.inputTemplateFolder.value = state.settings.templateFolder ?? DEFAULT_TEMPLATE_FOLDER;
     els.testResultBox.classList.add('hidden');
     setModalOpen(els.settingsModal, true);
   }
@@ -6587,8 +6655,8 @@
     const rect = els.btnFileMenu.getBoundingClientRect();
     openContextMenu(rect.right - 190, rect.bottom + 6, 'file', state.activePath);
   });
-  els.btnClosePropDrawer.addEventListener('click', closePropDrawer);
-  els.propDrawerBackdrop.addEventListener('click', closePropDrawer);
+  els.btnClosePropDrawer?.addEventListener('click', closePropDrawer);
+  els.propDrawerBackdrop?.addEventListener('click', closePropDrawer);
   els.btnToggleFrontmatter.addEventListener('click', () => {
     state.frontmatterCollapsed = !state.frontmatterCollapsed;
     applyFrontmatterCollapse();
@@ -6959,6 +7027,15 @@
     previewTimer = setTimeout(() => {
       if (state.viewMode === 'split') renderPreview();
       else if (state.viewMode === 'preview') renderBacklinks();
+      else if (
+        state.propPanelOpen &&
+        state.activePath &&
+        isMdFile(state.activePath) &&
+        !state.frontmatterEditingKey &&
+        !state.frontmatterAdding
+      ) {
+        refreshActiveFrontmatter();
+      }
     }, 200);
   };
   els.markdownEditor.addEventListener('input', () => {
@@ -6988,6 +7065,7 @@
       applyEditorAutocomplete(state.editorAC.selectedIndex);
     } else if (e.key === 'Escape') {
       e.preventDefault();
+      e.stopPropagation();
       closeEditorAutocomplete();
     }
   });
@@ -7019,16 +7097,26 @@
       closeContextMenu();
       return;
     }
-    if (e.key === 'Escape' && state.propPanelOpen && !document.activeElement?.matches?.('input[data-fm-edit-input], [data-fm-add-key], [data-fm-add-val]')) {
-      closePropDrawer();
-      return;
+    if (e.key === 'Escape') {
+      const hasOtherModal = [
+        els.settingsModal,
+        els.confirmModal,
+        els.conflictModal,
+        els.explorerModal,
+        els.templatePickerModal
+      ].some(m => m && !m.classList.contains('hidden'));
+      if (hasOtherModal) return;
+      if (
+        state.propPanelOpen &&
+        !document.activeElement?.matches?.('input[data-fm-edit-input], [data-fm-add-key], [data-fm-add-val], [data-fm-add-type], [data-fm-add-bool]')
+      ) {
+        closePropDrawer();
+        return;
+      }
     }
     if (e.ctrlKey && e.key.toLowerCase() === 's') {
       e.preventDefault();
       if (isReadOnlyMobile()) return;
-      const activeEl = document.activeElement;
-      if (activeEl?.matches?.('input[data-fm-edit-input]')) commitFrontmatterEdit(activeEl);
-      else if (activeEl?.matches?.('input[data-base-edit-input]')) commitBaseCellEdit(activeEl);
       saveCurrentNote();
       return;
     }
@@ -7130,19 +7218,39 @@
     }
     return false;
   };
+  els.frontmatterBody.addEventListener('mousedown', (e) => {
+    if (isReadOnlyMobile()) return;
+    if ((e.target.closest('button[data-fm-delete-key]') || e.target.closest('[data-fm-edit-key]'))
+      && els.frontmatterBody.querySelector('input[data-fm-edit-input]')) {
+      e.preventDefault();
+    }
+  });
   els.frontmatterBody.addEventListener('click', (e) => {
+    const activeInput = !isReadOnlyMobile()
+      ? els.frontmatterBody.querySelector('input[data-fm-edit-input]')
+      : null;
+    if (activeInput && e.target.closest('a[data-wikilink-path], a[data-wikilink-missing]')) {
+      commitFrontmatterEdit(activeInput);
+    }
     if (handleWikilinkClick(e)) return;
     if (isReadOnlyMobile()) return;
     if (e.target.closest('input, select')) return;
     const delBtn = e.target.closest('button[data-fm-delete-key]');
     if (delBtn && state.activePath && isMdFile(state.activePath)) {
       const key = delBtn.dataset.fmDeleteKey;
-      if (state.frontmatterEditingKey === key) state.frontmatterEditingKey = null;
+      if (activeInput && activeInput.dataset.fmEditInput !== key) {
+        commitFrontmatterEdit(activeInput);
+      } else if (state.frontmatterEditingKey === key) {
+        state.frontmatterEditingKey = null;
+      }
       applyFrontmatterUpdate(state.activePath, (fm) => { delete fm[key]; });
       return;
     }
     const editEl = e.target.closest('[data-fm-edit-key]');
     if (editEl && state.activePath && isMdFile(state.activePath)) {
+      if (activeInput && activeInput.dataset.fmEditInput !== editEl.dataset.fmEditKey) {
+        commitFrontmatterEdit(activeInput);
+      }
       state.frontmatterEditingKey = editEl.dataset.fmEditKey;
       refreshActiveFrontmatter();
     }
@@ -7192,6 +7300,8 @@
       e.preventDefault();
       submitNewFrontmatterProp();
     } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
       clearTimeout(fmAddSuggestTimer);
       state.frontmatterAdding = false;
       refreshActiveFrontmatter();
@@ -7215,6 +7325,7 @@
         commitFrontmatterEdit(editInput);
       } else if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         editInput.dataset.handled = '1';
         state.frontmatterEditingKey = null;
         refreshActiveFrontmatter();
@@ -7227,6 +7338,16 @@
     if (editInput) commitFrontmatterEdit(editInput);
   });
   els.markdownPreview.addEventListener('click', (e) => {
+    const activeBaseInput = !isReadOnlyMobile()
+      ? els.markdownPreview.querySelector('input[data-base-edit-input]')
+      : null;
+    if (
+      activeBaseInput &&
+      !e.target.closest('input[data-base-edit-input]') &&
+      e.target.closest('a[data-wikilink-path], a[data-wikilink-missing], a[href], th[data-base-sort-col], [data-base-group-toggle], td[data-base-edit-path], [data-base-note-path]')
+    ) {
+      commitBaseCellEdit(activeBaseInput);
+    }
     if (handleWikilinkClick(e)) return;
     if (e.target.closest('[data-base-embed] button[data-base-index-all]')) {
       indexAllNotes(true);
@@ -7416,7 +7537,19 @@
   });
 
   els.markdownPreview.addEventListener('mousedown', (e) => {
-    if (e.button === 1 && e.target.closest('a[data-wikilink-path], [data-base-note-path]')) e.preventDefault();
+    if (e.button === 1 && e.target.closest('a[data-wikilink-path], [data-base-note-path]')) {
+      e.preventDefault();
+      return;
+    }
+    if (
+      e.button === 0 &&
+      !isReadOnlyMobile() &&
+      els.markdownPreview.querySelector('input[data-base-edit-input]') &&
+      !e.target.closest('input[data-base-edit-input]') &&
+      e.target.closest('td[data-base-edit-path], td[data-base-bool-cell], input[data-base-bool-path], th[data-base-sort-col], [data-base-group-toggle], [data-base-note-path], a[data-wikilink-path], a[data-wikilink-missing], a[href]')
+    ) {
+      e.preventDefault();
+    }
   });
   els.markdownPreview.addEventListener('auxclick', (e) => {
     if (e.button !== 1) return;
@@ -7621,6 +7754,8 @@
     }
     const boolInput = e.target.closest('input[data-base-bool-path]');
     if (boolInput) {
+      const activeBaseInput = els.markdownPreview.querySelector('input[data-base-edit-input]');
+      if (activeBaseInput) commitBaseCellEdit(activeBaseInput);
       const path = boolInput.dataset.baseBoolPath;
       const col = boolInput.dataset.baseBoolCol;
       applyFrontmatterUpdate(path, (fm) => { fm[resolveFmKey(fm, col)] = boolInput.checked; });
@@ -7677,6 +7812,10 @@
   els.markdownPreview.addEventListener('dragover', (e) => {
     const col = e.target.closest('[data-base-kanban-col]');
     if (!col || !state.kanbanDragState) return;
+    if (col.dataset.baseKanbanCol === state.kanbanDragState.fromGroup) {
+      els.markdownPreview.querySelectorAll('[data-base-kanban-col].ring-2').forEach(el => el.classList.remove('ring-2', 'ring-violet-500'));
+      return;
+    }
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
     els.markdownPreview.querySelectorAll('[data-base-kanban-col].ring-2').forEach(el => {
@@ -7690,16 +7829,15 @@
     col.classList.remove('ring-2', 'ring-violet-500');
   });
   els.markdownPreview.addEventListener('drop', (e) => {
+    if (isReadOnlyMobile()) return;
     const col = e.target.closest('[data-base-kanban-col]');
     if (!col) return;
     e.preventDefault();
     col.classList.remove('ring-2', 'ring-violet-500');
     const drag = state.kanbanDragState;
     state.kanbanDragState = null;
-    const path = drag?.path || e.dataTransfer?.getData('text/plain');
-    const toGroup = col.dataset.baseKanbanCol;
-    if (!path || (drag && drag.fromGroup === toGroup)) return;
-    moveKanbanCard(path, col.dataset.baseKanbanProp, col.dataset.baseKanbanValue, col.dataset.baseKanbanEmpty === '1');
+    if (!drag || drag.fromGroup === col.dataset.baseKanbanCol) return;
+    moveKanbanCard(drag.path, col.dataset.baseKanbanProp, col.dataset.baseKanbanValue, col.dataset.baseKanbanEmpty === '1');
   });
 
   // 백링크 클릭 이동
@@ -8065,6 +8203,11 @@
     clearExplorerDragHighlight();
     if (folderEl) {
       folderEl.classList.add('ring-2', 'ring-violet-500');
+    } else if (targetFolder) {
+      const parentRow = els.fileTree.querySelector(`[data-folder-path="${cssEscape(targetFolder)}"]`);
+      (parentRow || els.fileTree).classList.add(
+        ...(parentRow ? ['ring-2', 'ring-violet-500'] : ['ring-2', 'ring-inset', 'ring-violet-500/70'])
+      );
     } else {
       els.fileTree.classList.add('ring-2', 'ring-inset', 'ring-violet-500/70');
     }
@@ -8125,74 +8268,19 @@
     if (state.explorerFolderPicker.active) updateExplorerFolderPicker(true);
   });
   els.explorerModalInput.addEventListener('keydown', (e) => {
-    if (e.key !== 'Tab' || !state.explorerModalFolders.length) return;
-
-    const rawVal = els.explorerModalInput.value;
-    // 백슬래시(\) 입력도 슬래시(/) 기준으로 매칭, 완성 시에는 사용자가 쓰던 구분자 유지
-    const useBackslash = rawVal.includes('\\') && !rawVal.includes('/');
-
-    // 목록에서 포커스(선택)된 항목이 있으면 해당 경로로 바로 자동완성
-    const picker = state.explorerFolderPicker;
-    const focusedItem = picker.active ? picker.items[picker.selectedIndex] : null;
-    if (focusedItem) {
-      e.preventDefault();
-      const target = useBackslash ? focusedItem.value.replace(/\//g, '\\') : focusedItem.value;
-      els.explorerModalInput.value = target;
-      els.explorerModalInput.setSelectionRange(target.length, target.length);
-      updateExplorerFolderPicker(true);
-      return;
-    }
-
-    const normalized = rawVal.replace(/\\/g, '/');
-    const lower = normalized.toLowerCase();
-
-    // 현재 입력값으로 시작하는 모든 폴더 경로 찾기
-    const matches = state.explorerModalFolders.filter(f =>
-      f.toLowerCase().startsWith(lower)
-    );
-    if (!matches.length) return;
-
-    e.preventDefault();
-
-    // 현재 입력한 깊이(구분자 개수) 기준의 다음 세그먼트 후보 추출
-    const depth = (normalized.match(/\//g) || []).length;
-    const nextSegments = new Set();
-
-    for (const path of matches) {
-      const parts = path.split('/');
-      if (parts.length <= depth) continue;
-      const segmentPrefix = parts.slice(0, depth + 1).join('/');
-      const hasChild = parts.length > depth + 1;
-      nextSegments.add(hasChild ? `${segmentPrefix}/` : segmentPrefix);
-    }
-
-    const candidates = [...nextSegments].sort((a, b) => a.localeCompare(b, 'ko'));
-    if (!candidates.length) return;
-
-    // 1순위: 현재 입력과 정확히 다른 첫 후보(또는 공통 접두사)로 완성
-    let target = candidates[0];
-    if (candidates.length > 1) {
-      let common = candidates[0];
-      for (let i = 1; i < candidates.length; i++) {
-        let j = 0;
-        while (j < common.length && j < candidates[i].length && common[j].toLowerCase() === candidates[i][j].toLowerCase()) {
-          j++;
-        }
-        common = common.slice(0, j);
-      }
-      if (common.length > normalized.length) {
-        target = common;
-      }
-    }
-
-    els.explorerModalInput.value = useBackslash ? target.replace(/\//g, '\\') : target;
-    els.explorerModalInput.setSelectionRange(els.explorerModalInput.value.length, els.explorerModalInput.value.length);
-    updateExplorerFolderPicker(true);
-  });
-  els.explorerModalInput.addEventListener('keydown', (e) => {
     if (e.isComposing || e.keyCode === 229) return;
     const picker = state.explorerFolderPicker;
     if (picker.active) {
+      if (e.key === 'Tab' && picker.items[picker.selectedIndex]) {
+        e.preventDefault();
+        const useBackslash = els.explorerModalInput.value.includes('\\') && !els.explorerModalInput.value.includes('/');
+        const val = picker.items[picker.selectedIndex].value;
+        const target = useBackslash ? val.replace(/\//g, '\\') : val;
+        els.explorerModalInput.value = target;
+        els.explorerModalInput.setSelectionRange(target.length, target.length);
+        updateExplorerFolderPicker(true);
+        return;
+      }
       if (e.key === 'ArrowDown' && picker.items.length > 0) {
         e.preventDefault();
         picker.selectedIndex = (picker.selectedIndex + 1) % picker.items.length;
@@ -8226,6 +8314,7 @@
       submitExplorerModal();
     } else if (e.key === 'Escape') {
       e.preventDefault();
+      e.stopPropagation();
       closeExplorerModal();
     }
   });
