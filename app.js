@@ -4538,78 +4538,74 @@
     return { owner, repo, branch: state.config.branch || 'main', token: state.config.token };
   }
 
-    let cachedSwReg = null;
-    let lastSwConfigKey = '';
-    let htmlPreviewSeq = 0;
+  let cachedSwReg = null;
+  let lastSwConfigKey = '';
+  let htmlPreviewSeq = 0;
 
-    function getSwConfigKey(cfg) {
-      return `${cfg.owner}/${cfg.repo}@${cfg.branch}#${cfg.token}`;
-    }
+  function getSwConfigKey(cfg) {
+    return `${cfg.owner}/${cfg.repo}@${cfg.branch}#${cfg.token}`;
+  }
 
-    async function syncServiceWorkerConfig({ checkUpdate = true } = {}) {
-      if (!('serviceWorker' in navigator)) return null;
-      const cfg = getSwGhConfig();
-      if (!cfg) return null;
-      const reg = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
-      await navigator.serviceWorker.ready;
-      const cfgKey = getSwConfigKey(cfg);
+  async function syncServiceWorkerConfig({ checkUpdate = true } = {}) {
+    if (!('serviceWorker' in navigator)) return null;
+    const cfg = getSwGhConfig();
+    if (!cfg) return null;
+    const cfgKey = getSwConfigKey(cfg);
 
-      // 빠른 경로: 이미 활성화된 SW가 페이지를 제어 중이면 네트워크 재검증 없이 즉시 반환
-      if (!checkUpdate && cachedSwReg?.active && navigator.serviceWorker.controller) {
-        if (cfgKey !== lastSwConfigKey) {
-          navigator.serviceWorker.controller.postMessage({ type: 'SET_GH_CONFIG', config: cfg });
-          lastSwConfigKey = cfgKey;
-        }
-        return cachedSwReg;
-      }
-
-      let reg = cachedSwReg;
-      if (!reg || checkUpdate) {
-        reg = await navigator.serviceWorker.register('./sw.js', {
-          updateViaCache: checkUpdate ? 'none' : 'imports',
-        });
-      }
-      if (!reg.active) {
-        reg = await navigator.serviceWorker.ready;
-      }
-      cachedSwReg = reg;
-      const sw = reg.active || reg.waiting || reg.installing;
-      sw?.postMessage({ type: 'SET_GH_CONFIG', config: cfg });
-      if (sw && (checkUpdate || cfgKey !== lastSwConfigKey)) {
-        sw.postMessage({ type: 'SET_GH_CONFIG', config: cfg });
+    // 빠른 경로: 이미 활성화된 SW가 페이지를 제어 중이면 네트워크 재검증 없이 즉시 반환
+    if (!checkUpdate && cachedSwReg?.active && navigator.serviceWorker.controller) {
+      if (cfgKey !== lastSwConfigKey) {
+        navigator.serviceWorker.controller.postMessage({ type: 'SET_GH_CONFIG', config: cfg });
         lastSwConfigKey = cfgKey;
       }
-      return reg;
+      return cachedSwReg;
     }
 
-    function setHtmlPreviewLoading(loading) {
-      if (els.htmlPreviewLoading) {
-        els.htmlPreviewLoading.classList.toggle('hidden', !loading);
-      }
+    let reg = cachedSwReg;
+    if (!reg || checkUpdate) {
+      reg = await navigator.serviceWorker.register('./sw.js', {
+        updateViaCache: checkUpdate ? 'none' : 'imports',
+      });
+    }
+    if (!reg.active) {
+      reg = await navigator.serviceWorker.ready;
+    }
+    cachedSwReg = reg;
+    const sw = reg.active || reg.waiting || reg.installing;
+    if (sw && (checkUpdate || cfgKey !== lastSwConfigKey)) {
+      sw.postMessage({ type: 'SET_GH_CONFIG', config: cfg });
+      lastSwConfigKey = cfgKey;
+    }
+    return reg;
+  }
+
+  function setHtmlPreviewLoading(loading) {
+    if (els.htmlPreviewLoading) {
+      els.htmlPreviewLoading.classList.toggle('hidden', !loading);
+    }
+  }
+
+  function closeHtmlPreview() {
+    htmlPreviewSeq++;
+    setHtmlPreviewLoading(false);
+    setModalOpen(els.htmlPreviewModal, false);
+    if (els.htmlPreviewFrame) {
+      delete els.htmlPreviewFrame.dataset.previewActive;
+      els.htmlPreviewFrame.src = 'about:blank';
+    }
+  }
+
+  function isMobileOrPwa() {
+    const isStandalonePwa = window.matchMedia('(display-mode: standalone)').matches;
+    return isReadOnlyMobile() || isStandalonePwa;
+  }
+
+  async function renderPdfWithPdfJs(url, container, fileName, expectedOpenSeq) {
+    if (!window.pdfjsLib) {
+      throw new Error('PDF.js 라이브러리를 불러오지 못했습니다.');
     }
 
-    function closeHtmlPreview() {
-      htmlPreviewSeq++;
-      setHtmlPreviewLoading(false);
-      setModalOpen(els.htmlPreviewModal, false);
-      if (els.htmlPreviewFrame) els.htmlPreviewFrame.src = 'about:blank';
-      if (els.htmlPreviewFrame) {
-        delete els.htmlPreviewFrame.dataset.previewActive;
-        els.htmlPreviewFrame.src = 'about:blank';
-      }
-    }
-
-    function isMobileOrPwa() {
-      const isStandalonePwa = window.matchMedia('(display-mode: standalone)').matches;
-      return isReadOnlyMobile() || isStandalonePwa;
-    }
-
-    async function renderPdfWithPdfJs(url, container, fileName, expectedOpenSeq) {
-      if (!window.pdfjsLib) {
-        throw new Error('PDF.js 라이브러리를 불러오지 못했습니다.');
-      }
-
-      container.innerHTML = `
+    container.innerHTML = `
       <div class="rounded-xl border border-gray-200 dark:border-obsidian-border bg-white dark:bg-obsidian-surface overflow-hidden">
         <div class="px-3 py-2 border-b border-gray-200 dark:border-obsidian-border flex items-center justify-between gap-2 text-xs">
           <span data-pdf-status class="text-gray-500 dark:text-obsidian-muted truncate">PDF 불러오는 중...</span>
@@ -4620,3901 +4616,3896 @@
       </div>
     `;
 
-      const statusEl = container.querySelector('[data-pdf-status]');
-      const pagesEl = container.querySelector('[data-pdf-pages]');
+    const statusEl = container.querySelector('[data-pdf-status]');
+    const pagesEl = container.querySelector('[data-pdf-pages]');
 
-      const pdf = await window.pdfjsLib.getDocument(url).promise;
+    const pdf = await window.pdfjsLib.getDocument(url).promise;
+    if (expectedOpenSeq !== state.openSeq || !pagesEl.isConnected) return;
+
+    statusEl.textContent = `${fileName} · 총 ${pdf.numPages}페이지`;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const targetWidth = Math.max(240, pagesEl.clientWidth - 24);
+
+    for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
       if (expectedOpenSeq !== state.openSeq || !pagesEl.isConnected) return;
+      const page = await pdf.getPage(pageNum);
+      const baseViewport = page.getViewport({ scale: 1 });
+      const scale = targetWidth / baseViewport.width;
+      const viewport = page.getViewport({ scale });
 
-      statusEl.textContent = `${fileName} · 총 ${pdf.numPages}페이지`;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.floor(viewport.width * dpr);
+      canvas.height = Math.floor(viewport.height * dpr);
+      canvas.style.width = `${Math.floor(viewport.width)}px`;
+      canvas.style.height = 'auto';
+      canvas.className = 'max-w-full rounded-lg shadow-sm bg-white';
 
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const targetWidth = Math.max(240, pagesEl.clientWidth - 24);
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      pagesEl.appendChild(canvas);
 
-      for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
-        if (expectedOpenSeq !== state.openSeq || !pagesEl.isConnected) return;
-        const page = await pdf.getPage(pageNum);
-        const baseViewport = page.getViewport({ scale: 1 });
-        const scale = targetWidth / baseViewport.width;
-        const viewport = page.getViewport({ scale });
-
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.floor(viewport.width * dpr);
-        canvas.height = Math.floor(viewport.height * dpr);
-        canvas.style.width = `${Math.floor(viewport.width)}px`;
-        canvas.style.height = 'auto';
-        canvas.className = 'max-w-full rounded-lg shadow-sm bg-white';
-
-        const ctx = canvas.getContext('2d');
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        pagesEl.appendChild(canvas);
-
-        await page.render({ canvasContext: ctx, viewport }).promise;
-      }
+      await page.render({ canvasContext: ctx, viewport }).promise;
     }
+  }
 
-    async function openHtmlPreview(filePath) {
-      if (!('serviceWorker' in navigator)) {
-        showToast('이 브라우저는 Service Worker를 지원하지 않습니다.', 'error');
-        return;
-      }
-      if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-        showToast('HTML 미리보기는 https:// 환경에서만 동작합니다.', 'warning');
-        return;
-      }
-      if (state.pendingChanges[filePath]) {
-        showToast('저장(커밋)되지 않은 HTML 변경사항은 미리보기에 반영되지 않을 수 있습니다.', 'warning');
-      }
-      const mySeq = ++htmlPreviewSeq;
-      const openInNewTab = !isMobileOrPwa();
-      const popup = openInNewTab ? window.open('about:blank', '_blank') : null;
-      if (!openInNewTab) {
+  async function openHtmlPreview(filePath) {
+    if (!('serviceWorker' in navigator)) {
+      showToast('이 브라우저는 Service Worker를 지원하지 않습니다.', 'error');
+      return;
+    }
+    if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+      showToast('HTML 미리보기는 https:// 환경에서만 동작합니다.', 'warning');
+      return;
+    }
+    if (state.pendingChanges[filePath]) {
+      showToast('저장(커밋)되지 않은 HTML 변경사항은 미리보기에 반영되지 않을 수 있습니다.', 'warning');
+    }
+    const mySeq = ++htmlPreviewSeq;
+    const openInNewTab = !isMobileOrPwa();
+    const popup = openInNewTab ? window.open('about:blank', '_blank') : null;
+    if (!openInNewTab) {
+      els.htmlPreviewTitle.textContent = getBaseName(filePath);
+      els.htmlPreviewPath.textContent = filePath;
+      if (els.btnOpenHtmlExternal) els.btnOpenHtmlExternal.href = '#';
+      setHtmlPreviewLoading(true);
+      setModalOpen(els.htmlPreviewModal, true);
+      closeDrawer();
+    }
+    try {
+      const reg = await syncServiceWorkerConfig({ checkUpdate: false });
+      if (mySeq !== htmlPreviewSeq) return;
+      if (!reg) throw new Error('GitHub 연동 정보가 없습니다.');
+      const version = getFileLookup().blobMap.get(filePath)?.sha || Date.now();
+      const previewUrl = `${reg.scope}__preview__/${encodeGitHubPath(filePath)}?v=${encodeURIComponent(version)}`;
+      if (openInNewTab) {
+        if (popup) {
+          popup.opener = null;
+          popup.location.href = previewUrl;
+          closeDrawer();
+          return;
+        }
+        showToast('팝업이 차단되어 모달로 엽니다.', 'warning');
         els.htmlPreviewTitle.textContent = getBaseName(filePath);
         els.htmlPreviewPath.textContent = filePath;
-        if (els.btnOpenHtmlExternal) els.btnOpenHtmlExternal.href = '#';
         setHtmlPreviewLoading(true);
         setModalOpen(els.htmlPreviewModal, true);
         closeDrawer();
       }
-      try {
-        const reg = await syncServiceWorkerConfig();
-        const reg = await syncServiceWorkerConfig({ checkUpdate: false });
-        if (mySeq !== htmlPreviewSeq) return;
-        if (!reg) throw new Error('GitHub 연동 정보가 없습니다.');
-        const version = getFileLookup().blobMap.get(filePath)?.sha || Date.now();
-        const previewUrl = `${reg.scope}__preview__/${encodeGitHubPath(filePath)}?v=${encodeURIComponent(version)}`;
-        if (openInNewTab) {
-          if (popup) {
-            popup.opener = null;
-            popup.location.href = previewUrl;
-            closeDrawer();
-            return;
-          }
-          showToast('팝업이 차단되어 모달로 엽니다.', 'warning');
-          els.htmlPreviewTitle.textContent = getBaseName(filePath);
-          els.htmlPreviewPath.textContent = filePath;
-          setHtmlPreviewLoading(true);
-          setModalOpen(els.htmlPreviewModal, true);
-          closeDrawer();
-        }
-        els.htmlPreviewTitle.textContent = getBaseName(filePath);
-        els.htmlPreviewPath.textContent = filePath;
-        if (els.btnOpenHtmlExternal) els.btnOpenHtmlExternal.href = previewUrl;
-        els.htmlPreviewFrame.dataset.previewActive = 'true';
-        els.htmlPreviewFrame.src = previewUrl;
-        setModalOpen(els.htmlPreviewModal, true);
-        closeDrawer();
-      } catch (err) {
-        if (mySeq !== htmlPreviewSeq) return;
-        popup?.close();
-        closeHtmlPreview();
-        showToast(`HTML 열기 실패: ${err.message}`, 'error');
-      }
+      if (els.btnOpenHtmlExternal) els.btnOpenHtmlExternal.href = previewUrl;
+      els.htmlPreviewFrame.dataset.previewActive = 'true';
+      els.htmlPreviewFrame.src = previewUrl;
+    } catch (err) {
+      if (mySeq !== htmlPreviewSeq) return;
+      popup?.close();
+      closeHtmlPreview();
+      showToast(`HTML 열기 실패: ${err.message}`, 'error');
     }
+  }
 
-    function renderFileDownloadCard(path, url, message, { iconPath = path, isError = false } = {}) {
-      const name = escapeHtml(getBaseName(path));
-      return `<div class="p-8 text-center rounded-xl border border-gray-200 dark:border-obsidian-border bg-white dark:bg-obsidian-surface space-y-3">
+  function renderFileDownloadCard(path, url, message, { iconPath = path, isError = false } = {}) {
+    const name = escapeHtml(getBaseName(path));
+    return `<div class="p-8 text-center rounded-xl border border-gray-200 dark:border-obsidian-border bg-white dark:bg-obsidian-surface space-y-3">
       <div class="flex justify-center text-gray-400 dark:text-obsidian-muted">${getTabIcon(iconPath).replace('w-3.5 h-3.5', 'w-10 h-10')}</div>
       <div class="text-sm font-semibold">${name}</div>
       <p class="text-xs ${isError ? 'text-red-500' : 'text-gray-500 dark:text-obsidian-muted'}">${escapeHtml(message)}</p>
       <a href="${escapeHtml(url)}" download="${name}" class="inline-block px-4 py-2 text-xs font-medium rounded-lg bg-violet-600 hover:bg-violet-700 text-white transition">다운로드</a>
     </div>`;
-    }
+  }
 
-    async function openNote(path, forceRemote = false, options = {}) {
-      if (isHtmlFile(path)) {
-        openHtmlPreview(path);
-        return;
+  async function openNote(path, forceRemote = false, options = {}) {
+    if (isHtmlFile(path)) {
+      openHtmlPreview(path);
+      return;
+    }
+    if (!forceRemote && !options.fromHistory && !options.fromTabSwitch && !options.restore) {
+      const existingTab = findTabByPath(path);
+      if (existingTab && !options.subpath) {
+        return activateTab(existingTab.id);
       }
-      if (!forceRemote && !options.fromHistory && !options.fromTabSwitch && !options.restore) {
-        const existingTab = findTabByPath(path);
-        if (existingTab && !options.subpath) {
-          return activateTab(existingTab.id);
-        }
-      }
-      if (!options.fromTabSwitch) {
-        syncActiveTabState();
-      }
-      clearTimeout(previewTimer);
-      const myOpenSeq = ++state.openSeq;
-      const prevPath = state.activePath;
-      try {
-        els.conflictBanner.classList.add('hidden');
-        const isMd = isMdFile(path);
-        const isBase = isBaseFile(path);
-        if (!isMd && !isBase) {
-          const url = await getAssetBlobUrl(path);
-          if (myOpenSeq !== state.openSeq) return;
-          if (!url) throw new Error('파일을 불러올 수 없습니다.');
-          const ext = getFileExt(path);
-          bindActiveTabForOpen(path, options);
-          state.activePath = path;
-          state.activeSha = null;
-          state.originalContent = '';
-          state.viewMode = 'preview';
-          els.currentFileTitle.textContent = getBaseName(path);
-          els.currentFilePath.textContent = path;
-          clearTimeout(fmAddSuggestTimer);
-          renderFrontmatter(null);
-          els.backlinksContainer.classList.remove('hidden');
-          if (ext === 'pdf') {
-            if (isMobileOrPwa()) {
-              renderPdfWithPdfJs(url, els.markdownPreview, getBaseName(path), myOpenSeq).catch((err) => {
-                if (myOpenSeq !== state.openSeq) return;
-                els.markdownPreview.innerHTML = renderFileDownloadCard(path, url, `PDF 미리보기 실패: ${err.message}`, { iconPath: '.md', isError: true });
-              });
-            } else {
-              els.markdownPreview.innerHTML = `<iframe src="${escapeHtml(url)}" class="w-full h-[72dvh] min-h-[260px] rounded-xl border border-gray-200 dark:border-obsidian-border bg-white"></iframe>`;
-            }
-          } else if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(ext)) {
-            els.markdownPreview.innerHTML = `<div class="flex justify-center"><img src="${escapeHtml(url)}" alt="${escapeHtml(getBaseName(path))}" class="max-w-full max-h-[72dvh] h-auto object-contain rounded-xl shadow-sm" /></div>`;
-          } else {
-            els.markdownPreview.innerHTML = renderFileDownloadCard(path, url, '브라우저에서 직접 미리보기를 지원하지 않는 형식입니다.');
-          }
-          if (!options.fromHistory) pushNavHistory({ type: 'note', path }, { replace: Boolean(options.restore) });
-          saveLastScreen();
-          updateDirtyState();
-          applyViewMode();
-          requestAnimationFrame(() => {
-            els.previewPane.scrollTop = options.fromTabSwitch ? (options.restoreScrollTop || 0) : 0;
-          });
-          renderBacklinks();
-          updateActiveFileTreeHighlight(prevPath);
-          closeDrawer();
-          return;
-        }
-        const pending = !forceRemote ? state.pendingChanges[path] : null;
-        const blob = getFileLookup().blobMap.get(path);
-        const cached = !forceRemote ? state.noteCache[path] : null;
-        const cacheValid = cached && Boolean(blob && cached.sha === blob.sha);
-        let content, sha;
-        if (pending && (pending.type === 'create' || pending.type === 'update')) {
-          content = pending.content;
-          sha = pending.sha;
-        } else if (cacheValid) {
-          content = cached.content;
-          sha = cached.sha;
-          state.originalContents[path] = content;
-        } else {
-          const res = await readNote(path, forceRemote);
-          if (myOpenSeq !== state.openSeq) return;
-          content = res.content;
-          sha = res.sha;
-          state.originalContents[path] = content;
-          indexNoteContent(path, content, sha, true); // 메모리 반영은 즉시, IDB 쓰기는 비블로킹
-          updateIndexStatusUI();
-        }
-        state.activePath = path;
-        state.activeSha = sha;
-        state.originalContent = state.originalContents[path] ?? '';
+    }
+    if (!options.fromTabSwitch) {
+      syncActiveTabState();
+    }
+    clearTimeout(previewTimer);
+    const myOpenSeq = ++state.openSeq;
+    const prevPath = state.activePath;
+    try {
+      els.conflictBanner.classList.add('hidden');
+      const isMd = isMdFile(path);
+      const isBase = isBaseFile(path);
+      if (!isMd && !isBase) {
+        const url = await getAssetBlobUrl(path);
+        if (myOpenSeq !== state.openSeq) return;
+        if (!url) throw new Error('파일을 불러올 수 없습니다.');
+        const ext = getFileExt(path);
         bindActiveTabForOpen(path, options);
-        resetInlineEditState();
-        if (isBase) clearTimeout(fmAddSuggestTimer);
-        els.markdownEditor.value = content;
-        els.currentFileTitle.textContent = isBase ? getBaseDisplayName(path) : getNoteTitleFromPath(path);
+        state.activePath = path;
+        state.activeSha = null;
+        state.originalContent = '';
+        state.viewMode = 'preview';
+        els.currentFileTitle.textContent = getBaseName(path);
         els.currentFilePath.textContent = path;
-        const requestedSubpath = String(options.subpath || '').trim();
-        const restoreViewIdx = (options.fromHistory || options.restore) && Number.isInteger(options.viewIndex);
-        if (isBase && (restoreViewIdx || requestedSubpath)) {
-          const viewState = getBaseViewState(path);
-          const views = getNormalizedBaseViews(parseBaseConfig(content).data);
-          if (restoreViewIdx) {
-            if (options.viewIndex >= 0 && options.viewIndex < views.length) {
-              viewState.viewIndex = options.viewIndex;
-              viewState.showYaml = false;
-            }
+        clearTimeout(fmAddSuggestTimer);
+        renderFrontmatter(null);
+        els.backlinksContainer.classList.remove('hidden');
+        if (ext === 'pdf') {
+          if (isMobileOrPwa()) {
+            renderPdfWithPdfJs(url, els.markdownPreview, getBaseName(path), myOpenSeq).catch((err) => {
+              if (myOpenSeq !== state.openSeq) return;
+              els.markdownPreview.innerHTML = renderFileDownloadCard(path, url, `PDF 미리보기 실패: ${err.message}`, { iconPath: '.md', isError: true });
+            });
           } else {
-            const targetIdx = findBaseViewIndex(views, requestedSubpath);
-            if (targetIdx !== -1) {
-              Object.assign(viewState, { viewIndex: targetIdx, showYaml: false, userSort: null, filterText: '' });
-            } else if (!requestedSubpath.startsWith('^')) {
-              showToast(`"${requestedSubpath}" 뷰를 찾을 수 없어 현재 뷰를 표시합니다.`, 'warning');
-            }
+            els.markdownPreview.innerHTML = `<iframe src="${escapeHtml(url)}" class="w-full h-[72dvh] min-h-[260px] rounded-xl border border-gray-200 dark:border-obsidian-border bg-white"></iframe>`;
           }
+        } else if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(ext)) {
+          els.markdownPreview.innerHTML = `<div class="flex justify-center"><img src="${escapeHtml(url)}" alt="${escapeHtml(getBaseName(path))}" class="max-w-full max-h-[72dvh] h-auto object-contain rounded-xl shadow-sm" /></div>`;
+        } else {
+          els.markdownPreview.innerHTML = renderFileDownloadCard(path, url, '브라우저에서 직접 미리보기를 지원하지 않는 형식입니다.');
         }
-        if (!options.fromHistory) {
-          pushNavHistory({
-            type: 'note',
-            path,
-            ...(requestedSubpath ? { subpath: requestedSubpath } : {}),
-            ...(isBase ? { viewIndex: getBaseViewState(path).viewIndex } : {})
-          }, { replace: Boolean(options.restore) });
-        }
-        if (options.fromTabSwitch && options.restoreViewMode && !isReadOnlyMobile()) {
-          state.viewMode = (window.innerWidth < 1024 && options.restoreViewMode === 'split')
-            ? 'preview'
-            : options.restoreViewMode;
-        }
+        if (!options.fromHistory) pushNavHistory({ type: 'note', path }, { replace: Boolean(options.restore) });
         saveLastScreen();
         updateDirtyState();
         applyViewMode();
-        if (options.fromTabSwitch) {
-          const sTop = options.restoreScrollTop || 0;
-          const eTop = options.restoreEditorScrollTop || 0;
-          requestAnimationFrame(() => {
-            els.previewPane.scrollTop = sTop;
-            els.markdownEditor.scrollTop = eTop;
-          });
-        } else {
-          els.previewPane.scrollTop = 0;
-          els.markdownEditor.scrollTop = 0;
-        }
+        requestAnimationFrame(() => {
+          els.previewPane.scrollTop = options.fromTabSwitch ? (options.restoreScrollTop || 0) : 0;
+        });
+        renderBacklinks();
         updateActiveFileTreeHighlight(prevPath);
         closeDrawer();
-      } catch (err) {
+        return;
+      }
+      const pending = !forceRemote ? state.pendingChanges[path] : null;
+      const blob = getFileLookup().blobMap.get(path);
+      const cached = !forceRemote ? state.noteCache[path] : null;
+      const cacheValid = cached && Boolean(blob && cached.sha === blob.sha);
+      let content, sha;
+      if (pending && (pending.type === 'create' || pending.type === 'update')) {
+        content = pending.content;
+        sha = pending.sha;
+      } else if (cacheValid) {
+        content = cached.content;
+        sha = cached.sha;
+        state.originalContents[path] = content;
+      } else {
+        const res = await readNote(path, forceRemote);
         if (myOpenSeq !== state.openSeq) return;
-        showToast(`노트 열기 실패: ${err.message}`, 'error');
+        content = res.content;
+        sha = res.sha;
+        state.originalContents[path] = content;
+        indexNoteContent(path, content, sha, true); // 메모리 반영은 즉시, IDB 쓰기는 비블로킹
+        updateIndexStatusUI();
+      }
+      state.activePath = path;
+      state.activeSha = sha;
+      state.originalContent = state.originalContents[path] ?? '';
+      bindActiveTabForOpen(path, options);
+      resetInlineEditState();
+      if (isBase) clearTimeout(fmAddSuggestTimer);
+      els.markdownEditor.value = content;
+      els.currentFileTitle.textContent = isBase ? getBaseDisplayName(path) : getNoteTitleFromPath(path);
+      els.currentFilePath.textContent = path;
+      const requestedSubpath = String(options.subpath || '').trim();
+      const restoreViewIdx = (options.fromHistory || options.restore) && Number.isInteger(options.viewIndex);
+      if (isBase && (restoreViewIdx || requestedSubpath)) {
+        const viewState = getBaseViewState(path);
+        const views = getNormalizedBaseViews(parseBaseConfig(content).data);
+        if (restoreViewIdx) {
+          if (options.viewIndex >= 0 && options.viewIndex < views.length) {
+            viewState.viewIndex = options.viewIndex;
+            viewState.showYaml = false;
+          }
+        } else {
+          const targetIdx = findBaseViewIndex(views, requestedSubpath);
+          if (targetIdx !== -1) {
+            Object.assign(viewState, { viewIndex: targetIdx, showYaml: false, userSort: null, filterText: '' });
+          } else if (!requestedSubpath.startsWith('^')) {
+            showToast(`"${requestedSubpath}" 뷰를 찾을 수 없어 현재 뷰를 표시합니다.`, 'warning');
+          }
+        }
+      }
+      if (!options.fromHistory) {
+        pushNavHistory({
+          type: 'note',
+          path,
+          ...(requestedSubpath ? { subpath: requestedSubpath } : {}),
+          ...(isBase ? { viewIndex: getBaseViewState(path).viewIndex } : {})
+        }, { replace: Boolean(options.restore) });
+      }
+      if (options.fromTabSwitch && options.restoreViewMode && !isReadOnlyMobile()) {
+        state.viewMode = (window.innerWidth < 1024 && options.restoreViewMode === 'split')
+          ? 'preview'
+          : options.restoreViewMode;
+      }
+      saveLastScreen();
+      updateDirtyState();
+      applyViewMode();
+      if (options.fromTabSwitch) {
+        const sTop = options.restoreScrollTop || 0;
+        const eTop = options.restoreEditorScrollTop || 0;
+        requestAnimationFrame(() => {
+          els.previewPane.scrollTop = sTop;
+          els.markdownEditor.scrollTop = eTop;
+        });
+      } else {
+        els.previewPane.scrollTop = 0;
+        els.markdownEditor.scrollTop = 0;
+      }
+      updateActiveFileTreeHighlight(prevPath);
+      closeDrawer();
+    } catch (err) {
+      if (myOpenSeq !== state.openSeq) return;
+      showToast(`노트 열기 실패: ${err.message}`, 'error');
+    }
+  }
+
+  async function commitChangesAtomically(entries) {
+    const { repo, branch } = state.config;
+    const encodedBranch = encodeGitHubPath(branch);
+    const assertOk = async (res, label) => {
+      if (res.ok) return res.json();
+      throw new Error(`${label} (${res.status}): ${(await res.text()).slice(0, 100)}`);
+    };
+
+    // 1) HEAD 커밋 SHA 조회 (단수: /git/ref/)
+    const refData = await assertOk(await githubFetch(`/repos/${repo}/git/ref/heads/${encodedBranch}`, { cache: 'no-store' }), '브랜치 ref 조회 실패');
+    const baseCommitSha = refData.object.sha;
+
+    // 2) 기준 커밋의 트리 SHA 조회
+    const commitData = await assertOk(await githubFetch(`/repos/${repo}/git/commits/${baseCommitSha}`, { cache: 'no-store' }), '기준 커밋 조회 실패');
+    const baseTreeSha = commitData.tree.sha;
+
+    // 3) 사전 충돌 감지 (원격 최신 트리 SHA와 비교)
+    const treeData = await assertOk(await githubFetch(`/repos/${repo}/git/trees/${baseTreeSha}?recursive=1`, { cache: 'no-store' }), '원격 트리 조회 실패');
+    const treeTruncated = Boolean(treeData.truncated);
+    const remoteShaMap = new Map();
+    for (const item of (treeData.tree || [])) {
+      if (item.type === 'blob') remoteShaMap.set(item.path, item.sha);
+    }
+
+    if (!treeTruncated) {
+      for (const [path, change] of entries) {
+        const remoteSha = remoteShaMap.get(path) || null;
+        const isUpdateConflict = change.type === 'update' && change.sha && remoteSha !== change.sha;
+        const isCreateConflict = change.type === 'create' && remoteSha !== null;
+        if (isUpdateConflict || isCreateConflict) {
+          let remoteContent = '';
+          let remoteContentFailed = false;
+          if (change.isBase64) {
+            remoteContent = remoteSha ? '(바이너리 파일은 텍스트 비교를 지원하지 않습니다.)' : '(원격 저장소에서 이 파일이 삭제되었습니다.)';
+            remoteContentFailed = true;
+          } else if (remoteSha) {
+            try {
+              const remote = await readNote(path, true);
+              remoteContent = remote.content;
+            } catch (e) {
+              remoteContent = `(원격 최신본을 불러오지 못했습니다: ${e.message})`;
+              remoteContentFailed = true;
+            }
+          } else {
+            remoteContent = '(원격 저장소에서 이 파일이 삭제되었습니다.)';
+            remoteContentFailed = true;
+          }
+          return {
+            conflict: true,
+            path,
+            localContent: change.content,
+            remoteContent,
+            remoteSha,
+            deletedRemotely: !remoteSha,
+            isBase64: Boolean(change.isBase64),
+            remoteContentFailed
+          };
+        }
       }
     }
 
-    async function commitChangesAtomically(entries) {
-      const { repo, branch } = state.config;
-      const encodedBranch = encodeGitHubPath(branch);
-      const assertOk = async (res, label) => {
-        if (res.ok) return res.json();
-        throw new Error(`${label} (${res.status}): ${(await res.text()).slice(0, 100)}`);
-      };
-
-      // 1) HEAD 커밋 SHA 조회 (단수: /git/ref/)
-      const refData = await assertOk(await githubFetch(`/repos/${repo}/git/ref/heads/${encodedBranch}`, { cache: 'no-store' }), '브랜치 ref 조회 실패');
-      const baseCommitSha = refData.object.sha;
-
-      // 2) 기준 커밋의 트리 SHA 조회
-      const commitData = await assertOk(await githubFetch(`/repos/${repo}/git/commits/${baseCommitSha}`, { cache: 'no-store' }), '기준 커밋 조회 실패');
-      const baseTreeSha = commitData.tree.sha;
-
-      // 3) 사전 충돌 감지 (원격 최신 트리 SHA와 비교)
-      const treeData = await assertOk(await githubFetch(`/repos/${repo}/git/trees/${baseTreeSha}?recursive=1`, { cache: 'no-store' }), '원격 트리 조회 실패');
-      const treeTruncated = Boolean(treeData.truncated);
-      const remoteShaMap = new Map();
-      for (const item of (treeData.tree || [])) {
-        if (item.type === 'blob') remoteShaMap.set(item.path, item.sha);
-      }
-
-      if (!treeTruncated) {
-        for (const [path, change] of entries) {
-          const remoteSha = remoteShaMap.get(path) || null;
-          const isUpdateConflict = change.type === 'update' && change.sha && remoteSha !== change.sha;
-          const isCreateConflict = change.type === 'create' && remoteSha !== null;
-          if (isUpdateConflict || isCreateConflict) {
-            let remoteContent = '';
-            let remoteContentFailed = false;
-            if (change.isBase64) {
-              remoteContent = remoteSha ? '(바이너리 파일은 텍스트 비교를 지원하지 않습니다.)' : '(원격 저장소에서 이 파일이 삭제되었습니다.)';
-              remoteContentFailed = true;
-            } else if (remoteSha) {
-              try {
-                const remote = await readNote(path, true);
-                remoteContent = remote.content;
-              } catch (e) {
-                remoteContent = `(원격 최신본을 불러오지 못했습니다: ${e.message})`;
-                remoteContentFailed = true;
-              }
-            } else {
-              remoteContent = '(원격 저장소에서 이 파일이 삭제되었습니다.)';
-              remoteContentFailed = true;
-            }
-            return {
-              conflict: true,
-              path,
-              localContent: change.content,
-              remoteContent,
-              remoteSha,
-              deletedRemotely: !remoteSha,
-              isBase64: Boolean(change.isBase64),
-              remoteContentFailed
-            };
-          }
-        }
-      }
-
-      // 4) create/update Blob 병렬 생성 (동시성 5)
-      const blobResults = new Map();
-      const writeEntries = entries.filter(([, c]) => c.type === 'create' || c.type === 'update');
-      await runWithConcurrency(writeEntries, 5, async ([path, change]) => {
-        const blobRes = await githubFetch(`/repos/${repo}/git/blobs`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            content: change.content,
-            encoding: change.isBase64 ? 'base64' : 'utf-8'
-          })
-        });
-        const blobData = await assertOk(blobRes, `Blob 생성 실패 (${path})`);
-        blobResults.set(path, blobData.sha);
-      });
-
-      // 5) Tree 항목 구성 (delete는 sha: null)
-      const treeItems = [];
-      let created = 0, updated = 0, deleted = 0;
-      for (const [path, change] of entries) {
-        if (change.type === 'create' || change.type === 'update') {
-          treeItems.push({ path, mode: '100644', type: 'blob', sha: blobResults.get(path) });
-          if (change.type === 'create') created++;
-          else updated++;
-        } else if (change.type === 'delete') {
-          if (treeTruncated || remoteShaMap.has(path)) {
-            treeItems.push({ path, mode: '100644', type: 'blob', sha: null });
-            deleted++;
-          }
-        }
-      }
-      if (treeItems.length === 0) {
-        return { conflict: false, blobResults };
-      }
-
-      // 6) 새 Tree 생성
-      const newTreeRes = await githubFetch(`/repos/${repo}/git/trees`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ base_tree: baseTreeSha, tree: treeItems })
-      });
-      const newTreeData = await assertOk(newTreeRes, 'Tree 생성 실패');
-
-      // 7) Commit 생성
-      let commitMessage;
-      if (entries.length === 1) {
-        const [onlyPath, onlyChange] = entries[0];
-        const verb = onlyChange.type === 'create' ? 'Create' : onlyChange.type === 'delete' ? 'Delete' : 'Update';
-        commitMessage = `${verb} ${getBaseName(onlyPath)}`;
-      } else {
-        const parts = [];
-        if (created) parts.push(`+${created}`);
-        if (updated) parts.push(`~${updated}`);
-        if (deleted) parts.push(`-${deleted}`);
-        commitMessage = `Vault update (${parts.join(' ') || `${treeItems.length} files`})`;
-      }
-      const newCommitRes = await githubFetch(`/repos/${repo}/git/commits`, {
+    // 4) create/update Blob 병렬 생성 (동시성 5)
+    const blobResults = new Map();
+    const writeEntries = entries.filter(([, c]) => c.type === 'create' || c.type === 'update');
+    await runWithConcurrency(writeEntries, 5, async ([path, change]) => {
+      const blobRes = await githubFetch(`/repos/${repo}/git/blobs`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          message: commitMessage,
-          tree: newTreeData.sha,
-          parents: [baseCommitSha]
+          content: change.content,
+          encoding: change.isBase64 ? 'base64' : 'utf-8'
         })
       });
-      const newCommitData = await assertOk(newCommitRes, 'Commit 생성 실패');
+      const blobData = await assertOk(blobRes, `Blob 생성 실패 (${path})`);
+      blobResults.set(path, blobData.sha);
+    });
 
-      // 8) 브랜치 Ref 원자적 업데이트 (복수: /git/refs/, force: false)
-      const updateRefRes = await githubFetch(`/repos/${repo}/git/refs/heads/${encodedBranch}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sha: newCommitData.sha, force: false })
-      });
-      if (updateRefRes.status === 422) {
-        throw new Error('커밋 중 원격 브랜치가 변경되었습니다 (fast-forward 불가). 동기화 후 다시 시도해 주세요.');
+    // 5) Tree 항목 구성 (delete는 sha: null)
+    const treeItems = [];
+    let created = 0, updated = 0, deleted = 0;
+    for (const [path, change] of entries) {
+      if (change.type === 'create' || change.type === 'update') {
+        treeItems.push({ path, mode: '100644', type: 'blob', sha: blobResults.get(path) });
+        if (change.type === 'create') created++;
+        else updated++;
+      } else if (change.type === 'delete') {
+        if (treeTruncated || remoteShaMap.has(path)) {
+          treeItems.push({ path, mode: '100644', type: 'blob', sha: null });
+          deleted++;
+        }
       }
-      await assertOk(updateRefRes, 'Ref 업데이트 실패');
-
+    }
+    if (treeItems.length === 0) {
       return { conflict: false, blobResults };
     }
 
-    async function applySavedFile(path, content, newSha, isBase64 = false) {
-      const isText = !isBase64 && (isMdFile(path) || isBaseFile(path));
-      if (isText) state.originalContents[path] = content;
-      const fIdx = state.files.findIndex(f => f.path === path);
-      if (fIdx >= 0) state.files[fIdx].sha = newSha;
-      else state.files.push({ path, sha: newSha, type: 'blob' });
-      if (isText) await indexNoteContent(path, content, newSha, true);
-      if (path === state.activePath) {
-        state.activeSha = newSha;
-        state.originalContent = isText ? content : '';
+    // 6) 새 Tree 생성
+    const newTreeRes = await githubFetch(`/repos/${repo}/git/trees`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ base_tree: baseTreeSha, tree: treeItems })
+    });
+    const newTreeData = await assertOk(newTreeRes, 'Tree 생성 실패');
+
+    // 7) Commit 생성
+    let commitMessage;
+    if (entries.length === 1) {
+      const [onlyPath, onlyChange] = entries[0];
+      const verb = onlyChange.type === 'create' ? 'Create' : onlyChange.type === 'delete' ? 'Delete' : 'Update';
+      commitMessage = `${verb} ${getBaseName(onlyPath)}`;
+    } else {
+      const parts = [];
+      if (created) parts.push(`+${created}`);
+      if (updated) parts.push(`~${updated}`);
+      if (deleted) parts.push(`-${deleted}`);
+      commitMessage = `Vault update (${parts.join(' ') || `${treeItems.length} files`})`;
+    }
+    const newCommitRes = await githubFetch(`/repos/${repo}/git/commits`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: commitMessage,
+        tree: newTreeData.sha,
+        parents: [baseCommitSha]
+      })
+    });
+    const newCommitData = await assertOk(newCommitRes, 'Commit 생성 실패');
+
+    // 8) 브랜치 Ref 원자적 업데이트 (복수: /git/refs/, force: false)
+    const updateRefRes = await githubFetch(`/repos/${repo}/git/refs/heads/${encodedBranch}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sha: newCommitData.sha, force: false })
+    });
+    if (updateRefRes.status === 422) {
+      throw new Error('커밋 중 원격 브랜치가 변경되었습니다 (fast-forward 불가). 동기화 후 다시 시도해 주세요.');
+    }
+    await assertOk(updateRefRes, 'Ref 업데이트 실패');
+
+    return { conflict: false, blobResults };
+  }
+
+  async function applySavedFile(path, content, newSha, isBase64 = false) {
+    const isText = !isBase64 && (isMdFile(path) || isBaseFile(path));
+    if (isText) state.originalContents[path] = content;
+    const fIdx = state.files.findIndex(f => f.path === path);
+    if (fIdx >= 0) state.files[fIdx].sha = newSha;
+    else state.files.push({ path, sha: newSha, type: 'blob' });
+    if (isText) await indexNoteContent(path, content, newSha, true);
+    if (path === state.activePath) {
+      state.activeSha = newSha;
+      state.originalContent = isText ? content : '';
+    }
+  }
+
+  async function syncAfterCommit(refreshBase = false) {
+    invalidateFileLookup();
+    await idbPut('meta', { key: getVaultScope(), blobs: state.files, updatedAt: Date.now() });
+    state.conflictInfo = null;
+    closeConflictModal();
+    els.conflictBanner.classList.add('hidden');
+    updateDirtyState();
+    renderFileTree();
+    renderBacklinks();
+    updateIndexStatusUI();
+    if (refreshBase && state.activePath && isBaseFile(state.activePath) && (state.viewMode === 'preview' || state.viewMode === 'split')) {
+      refreshActiveBaseTable();
+    }
+  }
+
+  function flushPendingInlineEdits() {
+    const activeEl = document.activeElement;
+    if (activeEl?.matches?.('input[data-fm-edit-input]')) {
+      commitFrontmatterEdit(activeEl);
+      return;
+    }
+    if (activeEl?.matches?.('input[data-base-edit-input]')) {
+      commitBaseCellEdit(activeEl);
+      return;
+    }
+    if (state.propPanelOpen && state.frontmatterAdding && els.frontmatterAddBar) {
+      const keyInput = els.frontmatterAddBar.querySelector('[data-fm-add-key]');
+      if ((keyInput?.value || '').trim()) {
+        submitNewFrontmatterProp();
       }
     }
+  }
 
-    async function syncAfterCommit(refreshBase = false) {
-      invalidateFileLookup();
-      await idbPut('meta', { key: getVaultScope(), blobs: state.files, updatedAt: Date.now() });
-      state.conflictInfo = null;
-      closeConflictModal();
-      els.conflictBanner.classList.add('hidden');
-      updateDirtyState();
-      renderFileTree();
-      renderBacklinks();
-      updateIndexStatusUI();
-      if (refreshBase && state.activePath && isBaseFile(state.activePath) && (state.viewMode === 'preview' || state.viewMode === 'split')) {
-        refreshActiveBaseTable();
-      }
-    }
-
-    function flushPendingInlineEdits() {
-      const activeEl = document.activeElement;
-      if (activeEl?.matches?.('input[data-fm-edit-input]')) {
-        commitFrontmatterEdit(activeEl);
-        return;
-      }
-      if (activeEl?.matches?.('input[data-base-edit-input]')) {
-        commitBaseCellEdit(activeEl);
-        return;
-      }
-      if (state.propPanelOpen && state.frontmatterAdding && els.frontmatterAddBar) {
-        const keyInput = els.frontmatterAddBar.querySelector('[data-fm-add-key]');
-        if ((keyInput?.value || '').trim()) {
-          submitNewFrontmatterProp();
-        }
-      }
-    }
-
-    async function saveCurrentNote() {
-      if (isReadOnlyMobile()) return;
-      flushPendingInlineEdits();
-      const entries = Object.entries(state.pendingChanges)
-        .sort((a, b) => (a[1].type === 'delete' ? 1 : 0) - (b[1].type === 'delete' ? 1 : 0));
-      if (entries.length === 0) return;
-      els.btnSave.disabled = true;
-      try {
-        let committed = 0;
-        const scope = getVaultScope();
-        const applyDelete = async (path) => {
-          delete state.originalContents[path];
-          state.files = state.files.filter(f => f.path !== path);
-          delete state.noteCache[path];
-          clearBlobCache(path);
-          await idbDelete('notes', `${scope}::${path}`);
-        };
-        const result = await commitChangesAtomically(entries);
-        if (result.conflict) {
-          const { conflict: _, ...info } = result;
-          state.conflictInfo = info;
-          els.conflictBanner.classList.remove('hidden');
-          openConflictModal();
-          showToast(`충돌(409): ${getBaseName(result.path)} — 비교 창에서 해결 방법을 선택하세요.`, 'warning');
-          updateDirtyState();
-          return;
-        }
-        for (const [path, change] of entries) {
-          if (change.type === 'delete') await applyDelete(path);
-          else await applySavedFile(path, change.content, result.blobResults.get(path), change.isBase64);
-          delete state.pendingChanges[path];
-          committed++;
-        }
-        await syncAfterCommit(true);
-        showToast(`커밋 완료: ${committed}건 반영됨`, 'success');
-      } catch (err) {
-        showToast(err.message, 'error');
+  async function saveCurrentNote() {
+    if (isReadOnlyMobile()) return;
+    flushPendingInlineEdits();
+    const entries = Object.entries(state.pendingChanges)
+      .sort((a, b) => (a[1].type === 'delete' ? 1 : 0) - (b[1].type === 'delete' ? 1 : 0));
+    if (entries.length === 0) return;
+    els.btnSave.disabled = true;
+    try {
+      let committed = 0;
+      const scope = getVaultScope();
+      const applyDelete = async (path) => {
+        delete state.originalContents[path];
+        state.files = state.files.filter(f => f.path !== path);
+        delete state.noteCache[path];
+        clearBlobCache(path);
+        await idbDelete('notes', `${scope}::${path}`);
+      };
+      const result = await commitChangesAtomically(entries);
+      if (result.conflict) {
+        const { conflict: _, ...info } = result;
+        state.conflictInfo = info;
+        els.conflictBanner.classList.remove('hidden');
+        openConflictModal();
+        showToast(`충돌(409): ${getBaseName(result.path)} — 비교 창에서 해결 방법을 선택하세요.`, 'warning');
         updateDirtyState();
+        return;
       }
-    }
-
-    function openConflictModal() {
-      const info = state.conflictInfo;
-      if (!info) return;
-      const latestPending = state.pendingChanges[info.path];
-      if (latestPending && (latestPending.type === 'create' || latestPending.type === 'update')) {
-        info.localContent = latestPending.content;
+      for (const [path, change] of entries) {
+        if (change.type === 'delete') await applyDelete(path);
+        else await applySavedFile(path, change.content, result.blobResults.get(path), change.isBase64);
+        delete state.pendingChanges[path];
+        committed++;
       }
-      els.conflictFilePath.textContent = info.path;
-      els.conflictDiffSummary.textContent = '내 수정본과 원격 최신본을 비교하세요. "내 수정본으로 덮어쓰기"는 최신 원격 sha를 기준으로 강제 커밋합니다.';
-      const renderPlain = (text) => String(text || '').split(/\r?\n/).map((line, i) =>
-        `<div class="flex gap-2 px-1.5 py-0.5 text-gray-700 dark:text-gray-300"><span class="w-7 text-right shrink-0 select-none opacity-50">${i + 1}</span><span class="whitespace-pre-wrap break-all flex-1">${escapeHtml(line)}</span></div>`
-      ).join('');
-      els.conflictLocalView.innerHTML = renderPlain(info.localContent);
-      els.conflictRemoteView.innerHTML = renderPlain(info.remoteContent);
-      setModalOpen(els.conflictModal, true);
+      await syncAfterCommit(true);
+      showToast(`커밋 완료: ${committed}건 반영됨`, 'success');
+    } catch (err) {
+      showToast(err.message, 'error');
+      updateDirtyState();
     }
+  }
 
-    function closeConflictModal() {
-      setModalOpen(els.conflictModal, false);
+  function openConflictModal() {
+    const info = state.conflictInfo;
+    if (!info) return;
+    const latestPending = state.pendingChanges[info.path];
+    if (latestPending && (latestPending.type === 'create' || latestPending.type === 'update')) {
+      info.localContent = latestPending.content;
     }
+    els.conflictFilePath.textContent = info.path;
+    els.conflictDiffSummary.textContent = '내 수정본과 원격 최신본을 비교하세요. "내 수정본으로 덮어쓰기"는 최신 원격 sha를 기준으로 강제 커밋합니다.';
+    const renderPlain = (text) => String(text || '').split(/\r?\n/).map((line, i) =>
+      `<div class="flex gap-2 px-1.5 py-0.5 text-gray-700 dark:text-gray-300"><span class="w-7 text-right shrink-0 select-none opacity-50">${i + 1}</span><span class="whitespace-pre-wrap break-all flex-1">${escapeHtml(line)}</span></div>`
+    ).join('');
+    els.conflictLocalView.innerHTML = renderPlain(info.localContent);
+    els.conflictRemoteView.innerHTML = renderPlain(info.remoteContent);
+    setModalOpen(els.conflictModal, true);
+  }
 
-    async function resolveConflictUseRemote(targetPath) {
-      const info = state.conflictInfo?.path === targetPath ? state.conflictInfo : null;
-      try {
-        if (info?.isBase64) {
-          if (info.remoteSha) {
-            const fIdx = state.files.findIndex(f => f.path === targetPath);
-            if (fIdx >= 0) state.files[fIdx].sha = info.remoteSha;
-            else state.files.push({ path: targetPath, sha: info.remoteSha, type: 'blob' });
-            invalidateFileLookup();
-            await idbPut('meta', { key: getVaultScope(), blobs: state.files, updatedAt: Date.now() });
-          }
-          clearBlobCache(targetPath);
-          delete state.pendingChanges[targetPath];
-          state.conflictInfo = null;
-          closeConflictModal();
-          els.conflictBanner.classList.add('hidden');
-          if (targetPath === state.activePath && info.remoteSha) {
-            await openNote(targetPath, false, {
-              fromTabSwitch: true,
-              fromHistory: true,
-              restoreScrollTop: els.previewPane.scrollTop,
-              restoreEditorScrollTop: els.markdownEditor.scrollTop
-            });
-          } else {
-            updateDirtyState();
-            renderFileTree();
-          }
-          showToast(
-            info.remoteSha ? `원격 최신본으로 교체 완료: ${getBaseName(targetPath)}` : `원격에서 삭제된 파일의 로컬 변경을 취소했습니다: ${getBaseName(targetPath)}`,
-            'success'
-          );
-          return;
+  function closeConflictModal() {
+    setModalOpen(els.conflictModal, false);
+  }
+
+  async function resolveConflictUseRemote(targetPath) {
+    const info = state.conflictInfo?.path === targetPath ? state.conflictInfo : null;
+    try {
+      if (info?.isBase64) {
+        if (info.remoteSha) {
+          const fIdx = state.files.findIndex(f => f.path === targetPath);
+          if (fIdx >= 0) state.files[fIdx].sha = info.remoteSha;
+          else state.files.push({ path: targetPath, sha: info.remoteSha, type: 'blob' });
+          invalidateFileLookup();
+          await idbPut('meta', { key: getVaultScope(), blobs: state.files, updatedAt: Date.now() });
         }
-        const remote = (info?.remoteSha && !info.remoteContentFailed)
-          ? { content: info.remoteContent, sha: info.remoteSha }
-          : await readNote(targetPath, true);
-        state.originalContents[targetPath] = remote.content;
-        const fIdx = state.files.findIndex(f => f.path === targetPath);
-        if (fIdx >= 0) state.files[fIdx].sha = remote.sha;
-        else state.files.push({ path: targetPath, sha: remote.sha, type: 'blob' });
-        invalidateFileLookup();
-        await indexNoteContent(targetPath, remote.content, remote.sha, true);
+        clearBlobCache(targetPath);
         delete state.pendingChanges[targetPath];
         state.conflictInfo = null;
         closeConflictModal();
         els.conflictBanner.classList.add('hidden');
-        const isSameActive = targetPath === state.activePath;
-        await openNote(
-          targetPath,
-          false,
-          isSameActive
-            ? {
-              fromTabSwitch: true,
-              fromHistory: true,
-              restoreScrollTop: els.previewPane.scrollTop,
-              restoreEditorScrollTop: els.markdownEditor.scrollTop
-            }
-            : {}
-        );
-        updateIndexStatusUI();
-        showToast(`원격 최신본으로 교체 완료: ${getBaseName(targetPath)}`, 'success');
-      } catch (err) {
-        showToast(`최신본 불러오기 실패: ${err.message}`, 'error');
-      }
-    }
-
-    async function resolveConflictOverwrite() {
-      const info = state.conflictInfo;
-      if (!info || (!info.remoteSha && !info.deletedRemotely)) {
-        showToast('원격 sha 정보를 찾지 못했습니다. 다시 시도해 주세요.', 'error');
-        return;
-      }
-      els.btnConflictOverwrite.disabled = true;
-      try {
-        const latestPending = state.pendingChanges[info.path];
-        const localContent = (latestPending && (latestPending.type === 'create' || latestPending.type === 'update'))
-          ? latestPending.content
-          : info.localContent;
-        const isBase64 = Boolean(latestPending?.isBase64 ?? info.isBase64);
-        const res = await saveNoteToRemote(
-          info.path,
-          localContent,
-          info.remoteSha,
-          Boolean(info.deletedRemotely),
-          isBase64
-        );
-        if (res.conflict) {
-          const latest = await readNote(info.path, true);
-          state.conflictInfo = { ...info, localContent, remoteContent: latest.content, remoteSha: latest.sha, deletedRemotely: false, isBase64 };
-          openConflictModal();
-          showToast('원격 파일이 다시 변경되었습니다. 최신 비교 내용을 확인해 주세요.', 'warning');
-          return;
-        }
-        await applySavedFile(info.path, localContent, res.sha, isBase64);
-        delete state.pendingChanges[info.path];
-        await syncAfterCommit(false);
-        const rest = Object.keys(state.pendingChanges).length;
-        showToast(rest > 0 ? `덮어쓰기 완료 (남은 변경 ${rest}건 — 저장 버튼을 다시 눌러주세요)` : `내 수정본으로 덮어쓰기 완료`, 'success');
-      } catch (err) {
-        showToast(`덮어쓰기 실패: ${err.message}`, 'error');
-      } finally {
-        els.btnConflictOverwrite.disabled = false;
-      }
-    }
-
-    function openCreatedFile(path, content, folder, title = getDisplayTitle(path)) {
-      state.pendingChanges[path] = { type: 'create', content, sha: null };
-      addFileToIndex(path);
-      if (folder) expandAncestors(folder);
-      syncActiveTabState();
-      bindActiveTabForOpen(path, { newTab: Boolean(getActiveTab()?.path) });
-      state.activePath = path;
-      state.activeSha = null;
-      state.originalContent = '';
-      resetInlineEditState();
-      closePropDrawer();
-      els.markdownEditor.value = content;
-      els.currentFileTitle.textContent = title;
-      els.currentFilePath.textContent = path;
-      pushNavHistory({ type: 'note', path });
-      refreshExplorerViews();
-    }
-
-    async function createNewNote(folder, rawName, templateBody = null) {
-      if (isReadOnlyMobile()) return;
-      const cleanName = String(rawName ?? '').trim().replace(/\.md$/i, '').trim() || '무제';
-      const cleanFolder = folder.trim().replace(/^\/+|\/+$/g, '');
-      const rawTpl = templateBody !== null ? templateBody : BUILTIN_TEMPLATES[0].body;
-      let finalName = cleanName;
-      let finalFolder = cleanFolder;
-      let template = applyTemplateVars(rawTpl, { title: cleanName, folder: cleanFolder });
-      if (/<%[\s\S]*?%>/.test(template)) {
-        try {
-          const tpRes = await runTemplaterTemplate(template, { title: cleanName, folder: cleanFolder });
-          if (tpRes.cancelled) {
-            showToast('템플릿 실행이 취소되었습니다.', 'info');
-            return;
-          }
-          template = tpRes.content;
-          finalName = (tpRes.title || cleanName).trim().replace(/\.md$/i, '');
-          finalFolder = (tpRes.folder || '').trim().replace(/^\/+|\/+$/g, '');
-        } catch (err) {
-          showToast(`템플릿 스크립트 오류: ${err.message}`, 'error');
-          return;
-        }
-      }
-      const path = finalFolder ? `${finalFolder}/${finalName}.md` : `${finalName}.md`;
-      if (getAllFilePaths().includes(path)) {
-        showToast('이미 같은 이름의 노트가 존재합니다.', 'warning');
-        return;
-      }
-      openCreatedFile(path, template, finalFolder, finalName);
-      showToast(`새 노트 임시 생성: 저장 버튼을 눌러 커밋하세요`, 'info');
-    }
-
-    function getAvailableTemplates() {
-      const vaultTemplates = [];
-      const targetFolder = normKey(normalizeTargetFolder(state.settings.templateFolder || '').value);
-      for (const path of state.mdFiles) {
-        const folder = normKey(getFolderFromPath(path));
-        const isMatched = targetFolder
-          ? (folder === targetFolder || folder.startsWith(`${targetFolder}/`))
-          : (folder.includes('template') || folder.includes('템플릿'));
-        if (!isMatched) continue;
-        const rec = getEffectiveNoteRecord(path);
-        if (rec) {
-          vaultTemplates.push({
-            id: `vault:${path}`,
-            name: getNoteTitleFromPath(path),
-            body: rec.content
+        if (targetPath === state.activePath && info.remoteSha) {
+          await openNote(targetPath, false, {
+            fromTabSwitch: true,
+            fromHistory: true,
+            restoreScrollTop: els.previewPane.scrollTop,
+            restoreEditorScrollTop: els.markdownEditor.scrollTop
           });
+        } else {
+          updateDirtyState();
+          renderFileTree();
         }
+        showToast(
+          info.remoteSha ? `원격 최신본으로 교체 완료: ${getBaseName(targetPath)}` : `원격에서 삭제된 파일의 로컬 변경을 취소했습니다: ${getBaseName(targetPath)}`,
+          'success'
+        );
+        return;
       }
-      return [
-        ...BUILTIN_TEMPLATES,
-        ...vaultTemplates
-      ];
+      const remote = (info?.remoteSha && !info.remoteContentFailed)
+        ? { content: info.remoteContent, sha: info.remoteSha }
+        : await readNote(targetPath, true);
+      state.originalContents[targetPath] = remote.content;
+      const fIdx = state.files.findIndex(f => f.path === targetPath);
+      if (fIdx >= 0) state.files[fIdx].sha = remote.sha;
+      else state.files.push({ path: targetPath, sha: remote.sha, type: 'blob' });
+      invalidateFileLookup();
+      await indexNoteContent(targetPath, remote.content, remote.sha, true);
+      delete state.pendingChanges[targetPath];
+      state.conflictInfo = null;
+      closeConflictModal();
+      els.conflictBanner.classList.add('hidden');
+      const isSameActive = targetPath === state.activePath;
+      await openNote(
+        targetPath,
+        false,
+        isSameActive
+          ? {
+            fromTabSwitch: true,
+            fromHistory: true,
+            restoreScrollTop: els.previewPane.scrollTop,
+            restoreEditorScrollTop: els.markdownEditor.scrollTop
+          }
+          : {}
+      );
+      updateIndexStatusUI();
+      showToast(`원격 최신본으로 교체 완료: ${getBaseName(targetPath)}`, 'success');
+    } catch (err) {
+      showToast(`최신본 불러오기 실패: ${err.message}`, 'error');
+    }
+  }
+
+  async function resolveConflictOverwrite() {
+    const info = state.conflictInfo;
+    if (!info || (!info.remoteSha && !info.deletedRemotely)) {
+      showToast('원격 sha 정보를 찾지 못했습니다. 다시 시도해 주세요.', 'error');
+      return;
+    }
+    els.btnConflictOverwrite.disabled = true;
+    try {
+      const latestPending = state.pendingChanges[info.path];
+      const localContent = (latestPending && (latestPending.type === 'create' || latestPending.type === 'update'))
+        ? latestPending.content
+        : info.localContent;
+      const isBase64 = Boolean(latestPending?.isBase64 ?? info.isBase64);
+      const res = await saveNoteToRemote(
+        info.path,
+        localContent,
+        info.remoteSha,
+        Boolean(info.deletedRemotely),
+        isBase64
+      );
+      if (res.conflict) {
+        const latest = await readNote(info.path, true);
+        state.conflictInfo = { ...info, localContent, remoteContent: latest.content, remoteSha: latest.sha, deletedRemotely: false, isBase64 };
+        openConflictModal();
+        showToast('원격 파일이 다시 변경되었습니다. 최신 비교 내용을 확인해 주세요.', 'warning');
+        return;
+      }
+      await applySavedFile(info.path, localContent, res.sha, isBase64);
+      delete state.pendingChanges[info.path];
+      await syncAfterCommit(false);
+      const rest = Object.keys(state.pendingChanges).length;
+      showToast(rest > 0 ? `덮어쓰기 완료 (남은 변경 ${rest}건 — 저장 버튼을 다시 눌러주세요)` : `내 수정본으로 덮어쓰기 완료`, 'success');
+    } catch (err) {
+      showToast(`덮어쓰기 실패: ${err.message}`, 'error');
+    } finally {
+      els.btnConflictOverwrite.disabled = false;
+    }
+  }
+
+  function openCreatedFile(path, content, folder, title = getDisplayTitle(path)) {
+    state.pendingChanges[path] = { type: 'create', content, sha: null };
+    addFileToIndex(path);
+    if (folder) expandAncestors(folder);
+    syncActiveTabState();
+    bindActiveTabForOpen(path, { newTab: Boolean(getActiveTab()?.path) });
+    state.activePath = path;
+    state.activeSha = null;
+    state.originalContent = '';
+    resetInlineEditState();
+    closePropDrawer();
+    els.markdownEditor.value = content;
+    els.currentFileTitle.textContent = title;
+    els.currentFilePath.textContent = path;
+    pushNavHistory({ type: 'note', path });
+    refreshExplorerViews();
+  }
+
+  async function createNewNote(folder, rawName, templateBody = null) {
+    if (isReadOnlyMobile()) return;
+    const cleanName = String(rawName ?? '').trim().replace(/\.md$/i, '').trim() || '무제';
+    const cleanFolder = folder.trim().replace(/^\/+|\/+$/g, '');
+    const rawTpl = templateBody !== null ? templateBody : BUILTIN_TEMPLATES[0].body;
+    let finalName = cleanName;
+    let finalFolder = cleanFolder;
+    let template = applyTemplateVars(rawTpl, { title: cleanName, folder: cleanFolder });
+    if (/<%[\s\S]*?%>/.test(template)) {
+      try {
+        const tpRes = await runTemplaterTemplate(template, { title: cleanName, folder: cleanFolder });
+        if (tpRes.cancelled) {
+          showToast('템플릿 실행이 취소되었습니다.', 'info');
+          return;
+        }
+        template = tpRes.content;
+        finalName = (tpRes.title || cleanName).trim().replace(/\.md$/i, '');
+        finalFolder = (tpRes.folder || '').trim().replace(/^\/+|\/+$/g, '');
+      } catch (err) {
+        showToast(`템플릿 스크립트 오류: ${err.message}`, 'error');
+        return;
+      }
+    }
+    const path = finalFolder ? `${finalFolder}/${finalName}.md` : `${finalName}.md`;
+    if (getAllFilePaths().includes(path)) {
+      showToast('이미 같은 이름의 노트가 존재합니다.', 'warning');
+      return;
+    }
+    openCreatedFile(path, template, finalFolder, finalName);
+    showToast(`새 노트 임시 생성: 저장 버튼을 눌러 커밋하세요`, 'info');
+  }
+
+  function getAvailableTemplates() {
+    const vaultTemplates = [];
+    const targetFolder = normKey(normalizeTargetFolder(state.settings.templateFolder || '').value);
+    for (const path of state.mdFiles) {
+      const folder = normKey(getFolderFromPath(path));
+      const isMatched = targetFolder
+        ? (folder === targetFolder || folder.startsWith(`${targetFolder}/`))
+        : (folder.includes('template') || folder.includes('템플릿'));
+      if (!isMatched) continue;
+      const rec = getEffectiveNoteRecord(path);
+      if (rec) {
+        vaultTemplates.push({
+          id: `vault:${path}`,
+          name: getNoteTitleFromPath(path),
+          body: rec.content
+        });
+      }
+    }
+    return [
+      ...BUILTIN_TEMPLATES,
+      ...vaultTemplates
+    ];
+  }
+
+  // ============================================================
+  // 8-2. 탐색기 파일/폴더 조작 및 우클릭 컨텍스트 메뉴
+  // ============================================================
+  function getAllFilePaths() {
+    return [...state.mdFiles, ...state.baseFiles, ...state.otherFiles];
+  }
+
+  const addSorted = (arr, path) => {
+    if (!arr.includes(path)) { arr.push(path); arr.sort((a, b) => koCollator.compare(a, b)); }
+  };
+
+  function addFileToIndex(path) {
+    if (isMdFile(path)) addSorted(state.mdFiles, path);
+    else if (isBaseFile(path)) addSorted(state.baseFiles, path);
+    else {
+      addSorted(state.otherFiles, path);
+      state.assetMap[normKey(getBaseName(path))] = path;
+      state.assetMap[normKey(path)] = path;
+    }
+    updateIndexStatusUI();
+    invalidateFileLookup();
+  }
+
+  function removeFileFromIndex(path) {
+    if (isMdFile(path)) state.mdFiles = state.mdFiles.filter(p => p !== path);
+    else if (isBaseFile(path)) state.baseFiles = state.baseFiles.filter(p => p !== path);
+    else {
+      state.otherFiles = state.otherFiles.filter(p => p !== path);
+      delete state.assetMap[normKey(path)];
+      const baseKey = normKey(getBaseName(path));
+      if (state.assetMap[baseKey] === path) {
+        const alt = state.otherFiles.find(p => normKey(getBaseName(p)) === baseKey);
+        if (alt) state.assetMap[baseKey] = alt;
+        else delete state.assetMap[baseKey];
+      }
+    }
+    updateIndexStatusUI();
+    invalidateFileLookup();
+  }
+
+  function getAllKnownFolders() {
+    const set = new Set();
+    for (const p of getAllFilePaths()) {
+      const parts = p.split('/');
+      let cur = '';
+      for (let i = 0; i < parts.length - 1; i++) {
+        cur = cur ? `${cur}/${parts[i]}` : parts[i];
+        set.add(cur);
+      }
+    }
+    return [...set].sort(koCollator.compare);
+  }
+
+  function getFilesUnderFolder(folderPath) {
+    const prefix = `${folderPath}/`;
+    return getAllFilePaths().filter(p => p.startsWith(prefix));
+  }
+
+  function expandAncestors(folderPath) {
+    const parts = String(folderPath || '').split('/').filter(Boolean);
+    let cur = '';
+    for (const part of parts) {
+      cur = cur ? `${cur}/${part}` : part;
+      state.expandedFolders.add(cur);
+    }
+  }
+
+  function validateSingleName(rawName) {
+    const s = String(rawName || '').trim();
+    if (!s || s === '.' || s === '..' || /[\\/\0]/.test(s)) return null;
+    return s;
+  }
+
+  function normalizeTargetFolder(raw) {
+    const cleaned = String(raw || '').trim().replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\/+|\/+$/g, '');
+    if (!cleaned) return { ok: true, value: '' };
+    const segs = cleaned.split('/');
+    if (segs.some(seg => !seg || seg === '.' || seg === '..')) return { ok: false, value: '' };
+    return { ok: true, value: segs.join('/') };
+  }
+
+  function getUniquePath(desiredPath) {
+    const existing = new Set(getAllFilePaths());
+    const folder = getFolderFromPath(desiredPath);
+    const baseName = getBaseName(desiredPath);
+    const isBase = isBaseFile(desiredPath);
+    const lastDot = isBase ? -1 : baseName.lastIndexOf('.');
+    const stem = isBase ? baseName.replace(/\.base\.json$/i, '') : (lastDot > 0 ? baseName.slice(0, lastDot) : baseName);
+    const ext = isBase ? '.base.json' : (lastDot > 0 ? baseName.slice(lastDot) : '');
+    let idx = 1;
+    while (true) {
+      const suffix = idx === 1 ? ' - 복사본' : ` - 복사본 ${idx}`;
+      const candidate = folder ? `${folder}/${stem}${suffix}${ext}` : `${stem}${suffix}${ext}`;
+      if (!existing.has(candidate)) return candidate;
+      idx++;
+    }
+  }
+
+  function getUniqueFolderPath(folderPath) {
+    const folders = new Set(getAllKnownFolders());
+    const files = new Set(getAllFilePaths());
+    let idx = 1;
+    while (true) {
+      const suffix = idx === 1 ? ' - 복사본' : ` - 복사본 ${idx}`;
+      const candidate = `${folderPath}${suffix}`;
+      if (!folders.has(candidate) && !files.has(candidate)) return candidate;
+      idx++;
+    }
+  }
+
+  async function copyTextToClipboard(text, label = '복사 완료') {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      showToast(`${label}: ${text}`, 'success');
+    } catch {
+      showToast('클립보드 복사에 실패했습니다.', 'error');
+    }
+  }
+
+  async function getFilePayload(path) {
+    const pending = state.pendingChanges[path];
+    const blob = getFileLookup().blobMap.get(path);
+    if (pending && (pending.type === 'create' || pending.type === 'update')) {
+      return { content: pending.content, sha: pending.sha ?? blob?.sha ?? null, isBase64: Boolean(pending.isBase64) };
+    }
+    const isText = isMdFile(path) || isBaseFile(path) || getBaseName(path) === '.gitkeep';
+    if (isText) {
+      const cached = state.noteCache[path];
+      const cacheValid = cached && Boolean(blob && cached.sha === blob.sha);
+      if (cacheValid) {
+        if (!Object.prototype.hasOwnProperty.call(state.originalContents, path)) {
+          state.originalContents[path] = cached.content;
+        }
+        return { content: cached.content, sha: cached.sha, isBase64: false };
+      }
+      const res = await readNote(path);
+      if (!Object.prototype.hasOwnProperty.call(state.originalContents, path)) {
+        state.originalContents[path] = res.content;
+      }
+      if (getBaseName(path) !== '.gitkeep') {
+        await indexNoteContent(path, res.content, res.sha, true);
+      }
+      return { content: res.content, sha: res.sha, isBase64: false };
+    }
+    return await readRepoFile(path, { bypassCache: true, rawBase64: true });
+  }
+
+  function refreshExplorerViews() {
+    updateDirtyState();
+    renderFileTree();
+    updateIndexStatusUI();
+    applyViewMode();
+    if (!state.activePath || state.viewMode === 'edit' || (!isMdFile(state.activePath) && !isBaseFile(state.activePath))) {
+      renderBacklinks();
+    }
+  }
+
+  function stageFileDelete(path, knownSha = null) {
+    const pending = state.pendingChanges[path];
+    if (pending?.type === 'create') {
+      delete state.pendingChanges[path];
+    } else {
+      const sha = pending?.sha ?? knownSha ?? getFileLookup().blobMap.get(path)?.sha ?? null;
+      state.pendingChanges[path] = { type: 'delete', sha };
+    }
+    evictFileCacheAndHistory(path);
+    state.tabs = state.tabs.filter(t => t.path !== path);
+    if (state.activePath === path) {
+      if (state.tabs.length === 0) {
+        openNewEmptyTab({ replaceHistory: true });
+        return;
+      }
+      state.activeTabId = null;
+      syncNavPointersFromTab(null);
+      clearActiveEditorState();
+    }
+  }
+
+  function rewriteWikilinksInText(raw, renameMap, oldAllFiles, newAllFiles) {
+    const text = String(raw || '');
+    if (!text.includes('[[')) return { content: text, count: 0 };
+    const eol = /\r\n/.test(text) ? '\r\n' : '\n';
+    const lines = text.split(/\r?\n/);
+
+    let fmEndLine = -1;
+    if (lines[0] === '---') {
+      for (let i = 1; i < lines.length; i++) {
+        if (lines[i] === '---') { fmEndLine = i; break; }
+      }
     }
 
-    // ============================================================
-    // 8-2. 탐색기 파일/폴더 조작 및 우클릭 컨텍스트 메뉴
-    // ============================================================
-    function getAllFilePaths() {
-      return [...state.mdFiles, ...state.baseFiles, ...state.otherFiles];
-    }
+    let replacedCount = 0;
+    const replaceMatch = (full, bang, inner) => {
+      const pipeIdx = inner.indexOf('|');
+      const rawLeft = pipeIdx === -1 ? inner : inner.slice(0, pipeIdx);
+      const rawRight = pipeIdx === -1 ? '' : inner.slice(pipeIdx + 1);
+      const leadMatch = rawLeft.match(/^(\s*)/);
+      const tailMatch = rawLeft.match(/(\s*\\*\s*)$/);
+      const lead = leadMatch ? leadMatch[1] : '';
+      let tail = tailMatch ? tailMatch[1] : '';
+      if (lead.length + tail.length > rawLeft.length) tail = '';
+      const target = rawLeft.slice(lead.length, rawLeft.length - tail.length);
 
-    const addSorted = (arr, path) => {
-      if (!arr.includes(path)) { arr.push(path); arr.sort((a, b) => koCollator.compare(a, b)); }
+      const hashIdx = target.indexOf('#');
+      const rawNote = hashIdx === -1 ? target : target.slice(0, hashIdx);
+      const hashRest = hashIdx === -1 ? '' : target.slice(hashIdx);
+      const notePart = rawNote.trimEnd();
+      const noteTrail = rawNote.slice(notePart.length);
+      if (!notePart) return full; // [[#헤딩]] 같은 현재 문서 내 링크 유지
+
+      const resolvedOld = resolveNotePath(notePart, oldAllFiles);
+      if (!resolvedOld || !renameMap.has(resolvedOld)) return full;
+
+      const newPath = renameMap.get(resolvedOld);
+      const hasDotSlash = /^\.\//.test(notePart);
+      const bodyWithoutDot = hasDotSlash ? notePart.slice(2) : notePart;
+      const hadFolder = bodyWithoutDot.includes('/');
+      const hasMdExt = /\.md$/i.test(bodyWithoutDot);
+      const isMd = isMdFile(newPath);
+      const sameBaseName = getBaseName(resolvedOld).normalize('NFC') === getBaseName(newPath).normalize('NFC');
+      const newBaseLower = normKey(getBaseName(newPath));
+      const hasDuplicateName = newAllFiles.some(p =>
+        p !== newPath && normKey(getBaseName(p)) === newBaseLower
+      );
+
+      // 파일명이 같고 폴더 미지정 단축 링크이며 동명 충돌도 없으면 기존 링크 유지
+      if (!hadFolder && sameBaseName && !hasDuplicateName) return full;
+
+      let newBody;
+      if (hadFolder || hasDuplicateName) {
+        newBody = (hasMdExt && isMd) ? newPath : (isMd ? newPath.replace(/\.md$/i, '') : newPath);
+      } else {
+        newBody = (hasMdExt && isMd) ? getBaseName(newPath) : (isMd ? getNoteTitleFromPath(newPath) : getBaseName(newPath));
+      }
+      const newNoteRef = `${hasDotSlash ? './' : ''}${newBody}`;
+      if (newNoteRef === notePart) return full;
+
+      replacedCount++;
+      const rebuiltLeft = `${lead}${newNoteRef}${noteTrail}${hashRest}${tail}`;
+      return pipeIdx === -1
+        ? `${bang}[[${rebuiltLeft}]]`
+        : `${bang}[[${rebuiltLeft}|${rawRight}]]`;
     };
 
-    function addFileToIndex(path) {
-      if (isMdFile(path)) addSorted(state.mdFiles, path);
-      else if (isBaseFile(path)) addSorted(state.baseFiles, path);
-      else {
-        addSorted(state.otherFiles, path);
-        state.assetMap[normKey(getBaseName(path))] = path;
-        state.assetMap[normKey(path)] = path;
-      }
-      updateIndexStatusUI();
-      invalidateFileLookup();
-    }
-
-    function removeFileFromIndex(path) {
-      if (isMdFile(path)) state.mdFiles = state.mdFiles.filter(p => p !== path);
-      else if (isBaseFile(path)) state.baseFiles = state.baseFiles.filter(p => p !== path);
-      else {
-        state.otherFiles = state.otherFiles.filter(p => p !== path);
-        delete state.assetMap[normKey(path)];
-        const baseKey = normKey(getBaseName(path));
-        if (state.assetMap[baseKey] === path) {
-          const alt = state.otherFiles.find(p => normKey(getBaseName(p)) === baseKey);
-          if (alt) state.assetMap[baseKey] = alt;
-          else delete state.assetMap[baseKey];
-        }
-      }
-      updateIndexStatusUI();
-      invalidateFileLookup();
-    }
-
-    function getAllKnownFolders() {
-      const set = new Set();
-      for (const p of getAllFilePaths()) {
-        const parts = p.split('/');
-        let cur = '';
-        for (let i = 0; i < parts.length - 1; i++) {
-          cur = cur ? `${cur}/${parts[i]}` : parts[i];
-          set.add(cur);
-        }
-      }
-      return [...set].sort(koCollator.compare);
-    }
-
-    function getFilesUnderFolder(folderPath) {
-      const prefix = `${folderPath}/`;
-      return getAllFilePaths().filter(p => p.startsWith(prefix));
-    }
-
-    function expandAncestors(folderPath) {
-      const parts = String(folderPath || '').split('/').filter(Boolean);
-      let cur = '';
-      for (const part of parts) {
-        cur = cur ? `${cur}/${part}` : part;
-        state.expandedFolders.add(cur);
-      }
-    }
-
-    function validateSingleName(rawName) {
-      const s = String(rawName || '').trim();
-      if (!s || s === '.' || s === '..' || /[\\/\0]/.test(s)) return null;
-      return s;
-    }
-
-    function normalizeTargetFolder(raw) {
-      const cleaned = String(raw || '').trim().replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\/+|\/+$/g, '');
-      if (!cleaned) return { ok: true, value: '' };
-      const segs = cleaned.split('/');
-      if (segs.some(seg => !seg || seg === '.' || seg === '..')) return { ok: false, value: '' };
-      return { ok: true, value: segs.join('/') };
-    }
-
-    function getUniquePath(desiredPath) {
-      const existing = new Set(getAllFilePaths());
-      const folder = getFolderFromPath(desiredPath);
-      const baseName = getBaseName(desiredPath);
-      const isBase = isBaseFile(desiredPath);
-      const lastDot = isBase ? -1 : baseName.lastIndexOf('.');
-      const stem = isBase ? baseName.replace(/\.base\.json$/i, '') : (lastDot > 0 ? baseName.slice(0, lastDot) : baseName);
-      const ext = isBase ? '.base.json' : (lastDot > 0 ? baseName.slice(lastDot) : '');
-      let idx = 1;
-      while (true) {
-        const suffix = idx === 1 ? ' - 복사본' : ` - 복사본 ${idx}`;
-        const candidate = folder ? `${folder}/${stem}${suffix}${ext}` : `${stem}${suffix}${ext}`;
-        if (!existing.has(candidate)) return candidate;
-        idx++;
-      }
-    }
-
-    function getUniqueFolderPath(folderPath) {
-      const folders = new Set(getAllKnownFolders());
-      const files = new Set(getAllFilePaths());
-      let idx = 1;
-      while (true) {
-        const suffix = idx === 1 ? ' - 복사본' : ` - 복사본 ${idx}`;
-        const candidate = `${folderPath}${suffix}`;
-        if (!folders.has(candidate) && !files.has(candidate)) return candidate;
-        idx++;
-      }
-    }
-
-    async function copyTextToClipboard(text, label = '복사 완료') {
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          await navigator.clipboard.writeText(text);
-        } else {
-          const ta = document.createElement('textarea');
-          ta.value = text;
-          ta.style.position = 'fixed';
-          ta.style.opacity = '0';
-          document.body.appendChild(ta);
-          ta.select();
-          document.execCommand('copy');
-          ta.remove();
-        }
-        showToast(`${label}: ${text}`, 'success');
-      } catch {
-        showToast('클립보드 복사에 실패했습니다.', 'error');
-      }
-    }
-
-    async function getFilePayload(path) {
-      const pending = state.pendingChanges[path];
-      const blob = getFileLookup().blobMap.get(path);
-      if (pending && (pending.type === 'create' || pending.type === 'update')) {
-        return { content: pending.content, sha: pending.sha ?? blob?.sha ?? null, isBase64: Boolean(pending.isBase64) };
-      }
-      const isText = isMdFile(path) || isBaseFile(path) || getBaseName(path) === '.gitkeep';
-      if (isText) {
-        const cached = state.noteCache[path];
-        const cacheValid = cached && Boolean(blob && cached.sha === blob.sha);
-        if (cacheValid) {
-          if (!Object.prototype.hasOwnProperty.call(state.originalContents, path)) {
-            state.originalContents[path] = cached.content;
+    const replaceInLine = (line) => {
+      if (!line.includes('[[')) return line;
+      let out = '';
+      let i = 0;
+      while (i < line.length) {
+        if (line[i] === '`') {
+          let tickLen = 1;
+          while (line[i + tickLen] === '`') tickLen++;
+          const fence = '`'.repeat(tickLen);
+          const closeIdx = line.indexOf(fence, i + tickLen);
+          if (closeIdx !== -1) {
+            out += line.slice(i, closeIdx + tickLen);
+            i = closeIdx + tickLen;
+          } else {
+            out += fence;
+            i += tickLen;
           }
-          return { content: cached.content, sha: cached.sha, isBase64: false };
+          continue;
         }
-        const res = await readNote(path);
-        if (!Object.prototype.hasOwnProperty.call(state.originalContents, path)) {
-          state.originalContents[path] = res.content;
-        }
-        if (getBaseName(path) !== '.gitkeep') {
-          await indexNoteContent(path, res.content, res.sha, true);
-        }
-        return { content: res.content, sha: res.sha, isBase64: false };
+        const nextTick = line.indexOf('`', i);
+        const chunk = nextTick === -1 ? line.slice(i) : line.slice(i, nextTick);
+        out += chunk.replace(/(!?)\[\[([^\]]+)\]\]/g, replaceMatch);
+        i = nextTick === -1 ? line.length : nextTick;
       }
-      return await readRepoFile(path, { bypassCache: true, rawBase64: true });
-    }
+      return out;
+    };
 
-    function refreshExplorerViews() {
-      updateDirtyState();
-      renderFileTree();
-      updateIndexStatusUI();
-      applyViewMode();
-      if (!state.activePath || state.viewMode === 'edit' || (!isMdFile(state.activePath) && !isBaseFile(state.activePath))) {
-        renderBacklinks();
-      }
-    }
-
-    function stageFileDelete(path, knownSha = null) {
-      const pending = state.pendingChanges[path];
-      if (pending?.type === 'create') {
-        delete state.pendingChanges[path];
-      } else {
-        const sha = pending?.sha ?? knownSha ?? getFileLookup().blobMap.get(path)?.sha ?? null;
-        state.pendingChanges[path] = { type: 'delete', sha };
-      }
-      evictFileCacheAndHistory(path);
-      state.tabs = state.tabs.filter(t => t.path !== path);
-      if (state.activePath === path) {
-        if (state.tabs.length === 0) {
-          openNewEmptyTab({ replaceHistory: true });
-          return;
-        }
-        state.activeTabId = null;
-        syncNavPointersFromTab(null);
-        clearActiveEditorState();
-      }
-    }
-
-    function rewriteWikilinksInText(raw, renameMap, oldAllFiles, newAllFiles) {
-      const text = String(raw || '');
-      if (!text.includes('[[')) return { content: text, count: 0 };
-      const eol = /\r\n/.test(text) ? '\r\n' : '\n';
-      const lines = text.split(/\r?\n/);
-
-      let fmEndLine = -1;
-      if (lines[0] === '---') {
-        for (let i = 1; i < lines.length; i++) {
-          if (lines[i] === '---') { fmEndLine = i; break; }
-        }
-      }
-
-      let replacedCount = 0;
-      const replaceMatch = (full, bang, inner) => {
-        const pipeIdx = inner.indexOf('|');
-        const rawLeft = pipeIdx === -1 ? inner : inner.slice(0, pipeIdx);
-        const rawRight = pipeIdx === -1 ? '' : inner.slice(pipeIdx + 1);
-        const leadMatch = rawLeft.match(/^(\s*)/);
-        const tailMatch = rawLeft.match(/(\s*\\*\s*)$/);
-        const lead = leadMatch ? leadMatch[1] : '';
-        let tail = tailMatch ? tailMatch[1] : '';
-        if (lead.length + tail.length > rawLeft.length) tail = '';
-        const target = rawLeft.slice(lead.length, rawLeft.length - tail.length);
-
-        const hashIdx = target.indexOf('#');
-        const rawNote = hashIdx === -1 ? target : target.slice(0, hashIdx);
-        const hashRest = hashIdx === -1 ? '' : target.slice(hashIdx);
-        const notePart = rawNote.trimEnd();
-        const noteTrail = rawNote.slice(notePart.length);
-        if (!notePart) return full; // [[#헤딩]] 같은 현재 문서 내 링크 유지
-
-        const resolvedOld = resolveNotePath(notePart, oldAllFiles);
-        if (!resolvedOld || !renameMap.has(resolvedOld)) return full;
-
-        const newPath = renameMap.get(resolvedOld);
-        const hasDotSlash = /^\.\//.test(notePart);
-        const bodyWithoutDot = hasDotSlash ? notePart.slice(2) : notePart;
-        const hadFolder = bodyWithoutDot.includes('/');
-        const hasMdExt = /\.md$/i.test(bodyWithoutDot);
-        const isMd = isMdFile(newPath);
-        const sameBaseName = getBaseName(resolvedOld).normalize('NFC') === getBaseName(newPath).normalize('NFC');
-        const newBaseLower = normKey(getBaseName(newPath));
-        const hasDuplicateName = newAllFiles.some(p =>
-          p !== newPath && normKey(getBaseName(p)) === newBaseLower
-        );
-
-        // 파일명이 같고 폴더 미지정 단축 링크이며 동명 충돌도 없으면 기존 링크 유지
-        if (!hadFolder && sameBaseName && !hasDuplicateName) return full;
-
-        let newBody;
-        if (hadFolder || hasDuplicateName) {
-          newBody = (hasMdExt && isMd) ? newPath : (isMd ? newPath.replace(/\.md$/i, '') : newPath);
-        } else {
-          newBody = (hasMdExt && isMd) ? getBaseName(newPath) : (isMd ? getNoteTitleFromPath(newPath) : getBaseName(newPath));
-        }
-        const newNoteRef = `${hasDotSlash ? './' : ''}${newBody}`;
-        if (newNoteRef === notePart) return full;
-
-        replacedCount++;
-        const rebuiltLeft = `${lead}${newNoteRef}${noteTrail}${hashRest}${tail}`;
-        return pipeIdx === -1
-          ? `${bang}[[${rebuiltLeft}]]`
-          : `${bang}[[${rebuiltLeft}|${rawRight}]]`;
-      };
-
-      const replaceInLine = (line) => {
-        if (!line.includes('[[')) return line;
-        let out = '';
-        let i = 0;
-        while (i < line.length) {
-          if (line[i] === '`') {
-            let tickLen = 1;
-            while (line[i + tickLen] === '`') tickLen++;
-            const fence = '`'.repeat(tickLen);
-            const closeIdx = line.indexOf(fence, i + tickLen);
-            if (closeIdx !== -1) {
-              out += line.slice(i, closeIdx + tickLen);
-              i = closeIdx + tickLen;
-            } else {
-              out += fence;
-              i += tickLen;
-            }
-            continue;
-          }
-          const nextTick = line.indexOf('`', i);
-          const chunk = nextTick === -1 ? line.slice(i) : line.slice(i, nextTick);
-          out += chunk.replace(/(!?)\[\[([^\]]+)\]\]/g, replaceMatch);
-          i = nextTick === -1 ? line.length : nextTick;
-        }
-        return out;
-      };
-
-      let fence = null;
-      const outLines = lines.map((line, idx) => {
-        if (idx <= fmEndLine) {
-          if (idx === 0 || idx === fmEndLine || line.trimStart().startsWith('#')) return line;
-          return replaceInLine(line);
-        }
-        const fs = updateFenceState(line, fence);
-        if (fs.matched) {
-          fence = fs.fence;
-          return line;
-        }
-        if (fence) return line;
+    let fence = null;
+    const outLines = lines.map((line, idx) => {
+      if (idx <= fmEndLine) {
+        if (idx === 0 || idx === fmEndLine || line.trimStart().startsWith('#')) return line;
         return replaceInLine(line);
-      });
-
-      return {
-        content: replacedCount > 0 ? outLines.join(eol) : text,
-        count: replacedCount
-      };
-    }
-
-    function updateFenceState(line, fence) {
-      const m = line.match(/^\s*(`{3,}|~{3,})/);
-      if (!m) return { matched: false, fence };
-      const marker = m[1];
-      const rest = line.slice(m[0].length);
-      if (!fence) return { matched: true, fence: { ch: marker[0], len: marker.length } };
-      if (marker[0] === fence.ch && marker.length >= fence.len && /^\s*$/.test(rest)) {
-        return { matched: true, fence: null };
       }
-      return { matched: true, fence };
-    }
-
-    function updateWikilinksForMoves(renameMap, oldAllFiles, newAllFiles) {
-      if (!renameMap || renameMap.size === 0) return { updatedFiles: 0, totalLinks: 0, uncachedCount: 0 };
-      let updatedFiles = 0;
-      let totalLinks = 0;
-      let uncachedCount = 0;
-      const { blobMap } = getFileLookup();
-
-      for (const path of state.mdFiles) {
-        const pending = state.pendingChanges[path];
-        if (pending?.type === 'delete') continue;
-
-        let raw = null;
-        let sha = null;
-        let orig;
-        if (pending && (pending.type === 'create' || pending.type === 'update')) {
-          raw = pending.content;
-          sha = pending.sha ?? blobMap.get(path)?.sha ?? null;
-          orig = state.originalContents[path];
-        } else if (path === state.activePath) {
-          raw = els.markdownEditor.value;
-          sha = state.activeSha;
-          orig = state.originalContent;
-          if (!Object.prototype.hasOwnProperty.call(state.originalContents, path)) {
-            state.originalContents[path] = raw;
-          }
-        } else {
-          const cached = state.noteCache[path];
-          const blob = blobMap.get(path);
-          const cacheValid = cached && Boolean(blob && cached.sha === blob.sha);
-          if (!cacheValid) {
-            uncachedCount++;
-            continue;
-          }
-          raw = cached.content;
-          sha = cached.sha;
-          if (!Object.prototype.hasOwnProperty.call(state.originalContents, path)) {
-            state.originalContents[path] = cached.content;
-          }
-          orig = state.originalContents[path];
-        }
-
-        if (!raw || !raw.includes('[[')) continue;
-        const { content: nextContent, count } = rewriteWikilinksInText(raw, renameMap, oldAllFiles, newAllFiles);
-        if (count === 0 || nextContent === raw) continue;
-
-        stageTextMutation(path, nextContent, sha, orig);
-
-        if (path === state.activePath) {
-          els.markdownEditor.value = nextContent;
-        }
-        updatedFiles++;
-        totalLinks += count;
+      const fs = updateFenceState(line, fence);
+      if (fs.matched) {
+        fence = fs.fence;
+        return line;
       }
-      if (updatedFiles > 0) {
-        invalidateBacklinksCache();
-        invalidateVaultPropCache();
-      }
-      return { updatedFiles, totalLinks, uncachedCount };
+      if (fence) return line;
+      return replaceInLine(line);
+    });
+
+    return {
+      content: replacedCount > 0 ? outLines.join(eol) : text,
+      count: replacedCount
+    };
+  }
+
+  function updateFenceState(line, fence) {
+    const m = line.match(/^\s*(`{3,}|~{3,})/);
+    if (!m) return { matched: false, fence };
+    const marker = m[1];
+    const rest = line.slice(m[0].length);
+    if (!fence) return { matched: true, fence: { ch: marker[0], len: marker.length } };
+    if (marker[0] === fence.ch && marker.length >= fence.len && /^\s*$/.test(rest)) {
+      return { matched: true, fence: null };
     }
+    return { matched: true, fence };
+  }
 
-    function formatLinkUpdateToast(result) {
-      const parts = [];
-      if (result.totalLinks > 0) parts.push(`링크 ${result.totalLinks}건(${result.updatedFiles}개 노트) 치환`);
-      if (result.uncachedCount > 0) parts.push(`미캐싱 ${result.uncachedCount}개 제외`);
-      return parts.length ? ` · ${parts.join(', ')}` : '';
-    }
+  function updateWikilinksForMoves(renameMap, oldAllFiles, newAllFiles) {
+    if (!renameMap || renameMap.size === 0) return { updatedFiles: 0, totalLinks: 0, uncachedCount: 0 };
+    let updatedFiles = 0;
+    let totalLinks = 0;
+    let uncachedCount = 0;
+    const { blobMap } = getFileLookup();
 
-    function stageFileCreate(path, payload) {
-      state.pendingChanges[path] = {
-        type: 'create',
-        content: payload.content,
-        sha: null,
-        ...(payload.isBase64 ? { isBase64: true } : {})
-      };
-    }
+    for (const path of state.mdFiles) {
+      const pending = state.pendingChanges[path];
+      if (pending?.type === 'delete') continue;
 
-    function stageFileMove(oldPath, newPath, payload) {
-      const oldPending = state.pendingChanges[oldPath];
-      if (oldPending?.type === 'create') {
-        delete state.pendingChanges[oldPath];
-      } else {
-        state.pendingChanges[oldPath] = { type: 'delete', sha: oldPending?.sha ?? payload.sha };
-      }
-
-      const newPending = state.pendingChanges[newPath];
-      if (newPending?.type === 'delete') {
-        if (!payload.isBase64 && state.originalContents[newPath] !== undefined && payload.content === state.originalContents[newPath]) {
-          delete state.pendingChanges[newPath];
-        } else {
-          state.pendingChanges[newPath] = {
-            type: 'update',
-            content: payload.content,
-            sha: newPending.sha,
-            ...(payload.isBase64 ? { isBase64: true } : {})
-          };
+      let raw = null;
+      let sha = null;
+      let orig;
+      if (pending && (pending.type === 'create' || pending.type === 'update')) {
+        raw = pending.content;
+        sha = pending.sha ?? blobMap.get(path)?.sha ?? null;
+        orig = state.originalContents[path];
+      } else if (path === state.activePath) {
+        raw = els.markdownEditor.value;
+        sha = state.activeSha;
+        orig = state.originalContent;
+        if (!Object.prototype.hasOwnProperty.call(state.originalContents, path)) {
+          state.originalContents[path] = raw;
         }
       } else {
-        stageFileCreate(newPath, payload);
+        const cached = state.noteCache[path];
+        const blob = blobMap.get(path);
+        const cacheValid = cached && Boolean(blob && cached.sha === blob.sha);
+        if (!cacheValid) {
+          uncachedCount++;
+          continue;
+        }
+        raw = cached.content;
+        sha = cached.sha;
+        if (!Object.prototype.hasOwnProperty.call(state.originalContents, path)) {
+          state.originalContents[path] = cached.content;
+        }
+        orig = state.originalContents[path];
       }
 
-      removeFileFromIndex(oldPath);
-      addFileToIndex(newPath);
-      delete state.noteCache[oldPath];
-      delete state.noteCache[newPath];
-      clearBlobCache(oldPath);
-      clearBlobCache(newPath);
-      if (state.baseViewState[oldPath]) {
-        state.baseViewState[newPath] = state.baseViewState[oldPath];
-        delete state.baseViewState[oldPath];
+      if (!raw || !raw.includes('[[')) continue;
+      const { content: nextContent, count } = rewriteWikilinksInText(raw, renameMap, oldAllFiles, newAllFiles);
+      if (count === 0 || nextContent === raw) continue;
+
+      stageTextMutation(path, nextContent, sha, orig);
+
+      if (path === state.activePath) {
+        els.markdownEditor.value = nextContent;
       }
-      for (const tab of state.tabs) {
-        if (tab.path === oldPath) tab.path = newPath;
-        for (const h of tab.history) {
-          if (h.type === 'note' && h.path === oldPath) h.path = newPath;
-        }
-      }
-      if (state.activePath === oldPath) {
-        state.activePath = newPath;
-        const np = state.pendingChanges[newPath];
-        state.activeSha = np?.type === 'update' ? np.sha : (np ? null : (getFileLookup().blobMap.get(newPath)?.sha ?? null));
-        state.originalContent = state.originalContents[newPath] ?? '';
-        els.currentFileTitle.textContent = getDisplayTitle(newPath);
-        els.currentFilePath.textContent = newPath;
-        saveLastScreen();
-      }
+      updatedFiles++;
+      totalLinks += count;
+    }
+    if (updatedFiles > 0) {
+      invalidateBacklinksCache();
+      invalidateVaultPropCache();
+    }
+    return { updatedFiles, totalLinks, uncachedCount };
+  }
+
+  function formatLinkUpdateToast(result) {
+    const parts = [];
+    if (result.totalLinks > 0) parts.push(`링크 ${result.totalLinks}건(${result.updatedFiles}개 노트) 치환`);
+    if (result.uncachedCount > 0) parts.push(`미캐싱 ${result.uncachedCount}개 제외`);
+    return parts.length ? ` · ${parts.join(', ')}` : '';
+  }
+
+  function stageFileCreate(path, payload) {
+    state.pendingChanges[path] = {
+      type: 'create',
+      content: payload.content,
+      sha: null,
+      ...(payload.isBase64 ? { isBase64: true } : {})
+    };
+  }
+
+  function stageFileMove(oldPath, newPath, payload) {
+    const oldPending = state.pendingChanges[oldPath];
+    if (oldPending?.type === 'create') {
+      delete state.pendingChanges[oldPath];
+    } else {
+      state.pendingChanges[oldPath] = { type: 'delete', sha: oldPending?.sha ?? payload.sha };
     }
 
-    function openTemplatePickerModal() {
-      if (isReadOnlyMobile()) return;
-      if (state.mode === 'none') return openSettingsModal();
-      const list = getAvailableTemplates();
-      els.templatePickerList.innerHTML = list.map(t => `
+    const newPending = state.pendingChanges[newPath];
+    if (newPending?.type === 'delete') {
+      if (!payload.isBase64 && state.originalContents[newPath] !== undefined && payload.content === state.originalContents[newPath]) {
+        delete state.pendingChanges[newPath];
+      } else {
+        state.pendingChanges[newPath] = {
+          type: 'update',
+          content: payload.content,
+          sha: newPending.sha,
+          ...(payload.isBase64 ? { isBase64: true } : {})
+        };
+      }
+    } else {
+      stageFileCreate(newPath, payload);
+    }
+
+    removeFileFromIndex(oldPath);
+    addFileToIndex(newPath);
+    delete state.noteCache[oldPath];
+    delete state.noteCache[newPath];
+    clearBlobCache(oldPath);
+    clearBlobCache(newPath);
+    if (state.baseViewState[oldPath]) {
+      state.baseViewState[newPath] = state.baseViewState[oldPath];
+      delete state.baseViewState[oldPath];
+    }
+    for (const tab of state.tabs) {
+      if (tab.path === oldPath) tab.path = newPath;
+      for (const h of tab.history) {
+        if (h.type === 'note' && h.path === oldPath) h.path = newPath;
+      }
+    }
+    if (state.activePath === oldPath) {
+      state.activePath = newPath;
+      const np = state.pendingChanges[newPath];
+      state.activeSha = np?.type === 'update' ? np.sha : (np ? null : (getFileLookup().blobMap.get(newPath)?.sha ?? null));
+      state.originalContent = state.originalContents[newPath] ?? '';
+      els.currentFileTitle.textContent = getDisplayTitle(newPath);
+      els.currentFilePath.textContent = newPath;
+      saveLastScreen();
+    }
+  }
+
+  function openTemplatePickerModal() {
+    if (isReadOnlyMobile()) return;
+    if (state.mode === 'none') return openSettingsModal();
+    const list = getAvailableTemplates();
+    els.templatePickerList.innerHTML = list.map(t => `
       <button type="button" data-pick-template-id="${escapeHtml(t.id)}"
         class="w-full text-left px-3 py-2 rounded-lg hover:bg-violet-50 hover:text-violet-700 dark:hover:bg-violet-600/20 dark:hover:text-violet-200 transition flex items-center gap-2">
         <span class="opacity-70 shrink-0">${getTabIcon('.md')}</span>
         <span class="truncate">${escapeHtml(t.name)}</span>
       </button>
     `).join('');
-      setModalOpen(els.templatePickerModal, true);
-    }
+    setModalOpen(els.templatePickerModal, true);
+  }
 
-    function closeTemplatePickerModal() {
-      setModalOpen(els.templatePickerModal, false);
-    }
+  function closeTemplatePickerModal() {
+    setModalOpen(els.templatePickerModal, false);
+  }
 
-    function getQuickOpenCandidates(query) {
-      const tokens = normKey(String(query || '').trim()).split(/\s+/).filter(Boolean);
-      const q = tokens.join(' ');
-      const ranked = [];
-      for (const p of getAllFilePaths()) {
-        if (isHiddenExplorerFile(p) || state.pendingChanges[p]?.type === 'delete') continue;
-        const label = getDisplayTitle(p);
-        const normLabel = label.normalize('NFC').toLowerCase();
-        const normPath = p.normalize('NFC').toLowerCase();
-        let score = 1;
-        if (tokens.length > 0) {
-          if (!tokens.every(t => normPath.includes(t) || normLabel.includes(t))) continue;
-          if (normLabel === q) score = 4;
-          else if (normLabel.startsWith(q)) score = 3;
-          else if (normLabel.includes(q)) score = 2;
-        }
-        ranked.push({
-          path: p,
-          label,
-          folder: getFolderFromPath(p),
-          icon: getTabIcon(p),
-          score
-        });
+  function getQuickOpenCandidates(query) {
+    const tokens = normKey(String(query || '').trim()).split(/\s+/).filter(Boolean);
+    const q = tokens.join(' ');
+    const ranked = [];
+    for (const p of getAllFilePaths()) {
+      if (isHiddenExplorerFile(p) || state.pendingChanges[p]?.type === 'delete') continue;
+      const label = getDisplayTitle(p);
+      const normLabel = label.normalize('NFC').toLowerCase();
+      const normPath = p.normalize('NFC').toLowerCase();
+      let score = 1;
+      if (tokens.length > 0) {
+        if (!tokens.every(t => normPath.includes(t) || normLabel.includes(t))) continue;
+        if (normLabel === q) score = 4;
+        else if (normLabel.startsWith(q)) score = 3;
+        else if (normLabel.includes(q)) score = 2;
       }
-      return ranked
-        .sort((a, b) => b.score - a.score || koCollator.compare(a.label, b.label))
-        .slice(0, 50);
+      ranked.push({
+        path: p,
+        label,
+        folder: getFolderFromPath(p),
+        icon: getTabIcon(p),
+        score
+      });
     }
+    return ranked
+      .sort((a, b) => b.score - a.score || koCollator.compare(a.label, b.label))
+      .slice(0, 50);
+  }
 
-    function renderQuickOpenList() {
-      const listEl = els.quickOpenList;
-      if (!listEl) return;
-      const items = state.quickOpen.items;
-      if (items.length === 0) {
-        listEl.innerHTML = '<div class="px-3 py-6 text-center text-gray-400 dark:text-obsidian-muted">일치하는 파일이 없습니다.</div>';
-        return;
-      }
-      listEl.innerHTML = items.map((item, idx) => {
-        const selected = idx === state.quickOpen.selectedIndex;
-        return `<button type="button" role="option" aria-selected="${selected}" data-quick-open-idx="${idx}"
+  function renderQuickOpenList() {
+    const listEl = els.quickOpenList;
+    if (!listEl) return;
+    const items = state.quickOpen.items;
+    if (items.length === 0) {
+      listEl.innerHTML = '<div class="px-3 py-6 text-center text-gray-400 dark:text-obsidian-muted">일치하는 파일이 없습니다.</div>';
+      return;
+    }
+    listEl.innerHTML = items.map((item, idx) => {
+      const selected = idx === state.quickOpen.selectedIndex;
+      return `<button type="button" role="option" aria-selected="${selected}" data-quick-open-idx="${idx}"
         class="w-full px-3 py-2.5 sm:py-2 rounded-lg flex items-center gap-2.5 text-left transition ${selected
-            ? 'bg-violet-100 text-violet-800 dark:bg-violet-600/30 dark:text-violet-100'
-            : 'text-gray-700 dark:text-obsidian-text hover:bg-gray-100 dark:hover:bg-white/10'
-          }">
+          ? 'bg-violet-100 text-violet-800 dark:bg-violet-600/30 dark:text-violet-100'
+          : 'text-gray-700 dark:text-obsidian-text hover:bg-gray-100 dark:hover:bg-white/10'
+        }">
         <span class="w-4 flex items-center justify-center shrink-0 opacity-80">${item.icon}</span>
         <span class="min-w-0 flex-1">
           <span class="block truncate font-medium">${escapeHtml(item.label)}</span>
           ${item.folder ? `<span class="block truncate text-[10px] text-gray-500 dark:text-obsidian-muted">${escapeHtml(item.folder)}</span>` : ''}
         </span>
       </button>`;
-      }).join('');
-      listEl.querySelector(`[data-quick-open-idx="${state.quickOpen.selectedIndex}"]`)?.scrollIntoView({ block: 'nearest' });
-    }
+    }).join('');
+    listEl.querySelector(`[data-quick-open-idx="${state.quickOpen.selectedIndex}"]`)?.scrollIntoView({ block: 'nearest' });
+  }
 
-    function openQuickOpenModal() {
-      if (state.mode === 'none') return openSettingsModal();
-      if (!els.quickOpenModal || !els.quickOpenInput) return;
-      els.quickOpenInput.value = '';
-      state.quickOpen.items = getQuickOpenCandidates('');
-      state.quickOpen.selectedIndex = 0;
-      renderQuickOpenList();
-      setModalOpen(els.quickOpenModal, true);
-      requestAnimationFrame(() => els.quickOpenInput.focus());
-    }
+  function openQuickOpenModal() {
+    if (state.mode === 'none') return openSettingsModal();
+    if (!els.quickOpenModal || !els.quickOpenInput) return;
+    els.quickOpenInput.value = '';
+    state.quickOpen.items = getQuickOpenCandidates('');
+    state.quickOpen.selectedIndex = 0;
+    renderQuickOpenList();
+    setModalOpen(els.quickOpenModal, true);
+    requestAnimationFrame(() => els.quickOpenInput.focus());
+  }
 
-    function closeQuickOpenModal() {
-      if (!els.quickOpenModal) return;
-      setModalOpen(els.quickOpenModal, false);
-      state.quickOpen.items = [];
-      state.quickOpen.selectedIndex = 0;
-    }
+  function closeQuickOpenModal() {
+    if (!els.quickOpenModal) return;
+    setModalOpen(els.quickOpenModal, false);
+    state.quickOpen.items = [];
+    state.quickOpen.selectedIndex = 0;
+  }
 
-    function selectQuickOpenItem(index) {
-      const item = state.quickOpen.items[index];
-      if (!item) return;
-      closeQuickOpenModal();
-      openNote(item.path, false, { newTab: Boolean(getActiveTab()?.path) });
-    }
+  function selectQuickOpenItem(index) {
+    const item = state.quickOpen.items[index];
+    if (!item) return;
+    closeQuickOpenModal();
+    openNote(item.path, false, { newTab: Boolean(getActiveTab()?.path) });
+  }
 
-    function getExplorerFolderCandidates(query = '', showAll = false) {
-      const normalizedQuery = normKey(String(query || '').replace(/\\/g, '/').trim().replace(/^\/+|\/+$/g, ''));
-      const list = [];
-      for (const folder of state.explorerModalFolders) {
-        const isRoot = folder === '';
-        const label = isRoot ? '/' : folder;
-        if (!showAll && normalizedQuery) {
-          const target = normKey(label);
-          if (!target.includes(normalizedQuery)) continue;
-        }
-        list.push({ value: folder, label, isRoot });
+  function getExplorerFolderCandidates(query = '', showAll = false) {
+    const normalizedQuery = normKey(String(query || '').replace(/\\/g, '/').trim().replace(/^\/+|\/+$/g, ''));
+    const list = [];
+    for (const folder of state.explorerModalFolders) {
+      const isRoot = folder === '';
+      const label = isRoot ? '/' : folder;
+      if (!showAll && normalizedQuery) {
+        const target = normKey(label);
+        if (!target.includes(normalizedQuery)) continue;
       }
-      list.sort((a, b) => {
-        const depthA = a.isRoot ? 0 : a.value.split('/').length;
-        const depthB = b.isRoot ? 0 : b.value.split('/').length;
-        if (depthA !== depthB) return depthA - depthB;
-        return koCollator.compare(a.label, b.label);
-      });
-      return list;
+      list.push({ value: folder, label, isRoot });
     }
+    list.sort((a, b) => {
+      const depthA = a.isRoot ? 0 : a.value.split('/').length;
+      const depthB = b.isRoot ? 0 : b.value.split('/').length;
+      if (depthA !== depthB) return depthA - depthB;
+      return koCollator.compare(a.label, b.label);
+    });
+    return list;
+  }
 
-    function updateExplorerFolderHighlight() {
-      const listEl = els.explorerFolderList;
-      if (!listEl) return;
-      const activeCls = ['bg-violet-100', 'text-violet-800', 'dark:bg-violet-600/30', 'dark:text-violet-100'];
-      const idleCls = ['text-gray-700', 'dark:text-obsidian-text', 'hover:bg-gray-100', 'dark:hover:bg-white/10'];
-      listEl.querySelectorAll('[data-folder-pick-idx]').forEach((btn) => {
-        const selected = Number(btn.dataset.folderPickIdx) === state.explorerFolderPicker.selectedIndex;
-        btn.setAttribute('aria-selected', String(selected));
-        btn.classList.remove(...(selected ? idleCls : activeCls));
-        btn.classList.add(...(selected ? activeCls : idleCls));
-      });
+  function updateExplorerFolderHighlight() {
+    const listEl = els.explorerFolderList;
+    if (!listEl) return;
+    const activeCls = ['bg-violet-100', 'text-violet-800', 'dark:bg-violet-600/30', 'dark:text-violet-100'];
+    const idleCls = ['text-gray-700', 'dark:text-obsidian-text', 'hover:bg-gray-100', 'dark:hover:bg-white/10'];
+    listEl.querySelectorAll('[data-folder-pick-idx]').forEach((btn) => {
+      const selected = Number(btn.dataset.folderPickIdx) === state.explorerFolderPicker.selectedIndex;
+      btn.setAttribute('aria-selected', String(selected));
+      btn.classList.remove(...(selected ? idleCls : activeCls));
+      btn.classList.add(...(selected ? activeCls : idleCls));
+    });
+  }
+
+  function renderExplorerFolderList({ scroll = false } = {}) {
+    const listEl = els.explorerFolderList;
+    if (!listEl) return;
+    const { active, items, selectedIndex } = state.explorerFolderPicker;
+    if (!active) {
+      listEl.classList.add('hidden');
+      listEl.innerHTML = '';
+      return;
     }
-
-    function renderExplorerFolderList({ scroll = false } = {}) {
-      const listEl = els.explorerFolderList;
-      if (!listEl) return;
-      const { active, items, selectedIndex } = state.explorerFolderPicker;
-      if (!active) {
-        listEl.classList.add('hidden');
-        listEl.innerHTML = '';
-        return;
-      }
-      listEl.classList.remove('hidden');
-      if (items.length === 0) {
-        listEl.innerHTML = '<div class="px-3 py-3 text-center text-[11px] text-gray-400 dark:text-obsidian-muted">일치하는 폴더가 없습니다. (Enter / Shift+Enter로 새 경로 이동)</div>';
-        return;
-      }
-      listEl.innerHTML = items.map((item, idx) => {
-        const selected = idx === selectedIndex;
-        return `<button type="button" role="option" aria-selected="${selected}" data-folder-pick-idx="${idx}"
+    listEl.classList.remove('hidden');
+    if (items.length === 0) {
+      listEl.innerHTML = '<div class="px-3 py-3 text-center text-[11px] text-gray-400 dark:text-obsidian-muted">일치하는 폴더가 없습니다. (Enter / Shift+Enter로 새 경로 이동)</div>';
+      return;
+    }
+    listEl.innerHTML = items.map((item, idx) => {
+      const selected = idx === selectedIndex;
+      return `<button type="button" role="option" aria-selected="${selected}" data-folder-pick-idx="${idx}"
         class="w-full px-2.5 py-1.5 rounded-lg flex items-center gap-2 text-left transition ${selected
-            ? 'bg-violet-100 text-violet-800 dark:bg-violet-600/30 dark:text-violet-100'
-            : 'text-gray-700 dark:text-obsidian-text hover:bg-gray-100 dark:hover:bg-white/10'
-          }">
+          ? 'bg-violet-100 text-violet-800 dark:bg-violet-600/30 dark:text-violet-100'
+          : 'text-gray-700 dark:text-obsidian-text hover:bg-gray-100 dark:hover:bg-white/10'
+        }">
         <span class="shrink-0 opacity-80">📁</span>
         <span class="truncate font-mono text-[11px]">${escapeHtml(item.label)}</span>
       </button>`;
-      }).join('');
-      if (scroll) {
-        listEl.querySelector(`[data-folder-pick-idx="${selectedIndex}"]`)?.scrollIntoView({ block: 'nearest' });
-      }
+    }).join('');
+    if (scroll) {
+      listEl.querySelector(`[data-folder-pick-idx="${selectedIndex}"]`)?.scrollIntoView({ block: 'nearest' });
     }
+  }
 
-    function updateExplorerFolderPicker(filterByInput = false) {
-      if (!state.explorerFolderPicker.active) return;
-      const query = filterByInput ? els.explorerModalInput.value : '';
-      const items = getExplorerFolderCandidates(query, !filterByInput);
-      const currentVal = normalizeTargetFolder(els.explorerModalInput.value).value;
-      const exactIdx = !filterByInput ? items.findIndex(item => item.value === currentVal) : -1;
-      state.explorerFolderPicker.items = items;
-      state.explorerFolderPicker.selectedIndex = exactIdx >= 0 ? exactIdx : 0;
-      renderExplorerFolderList({ scroll: exactIdx >= 0 });
-    }
+  function updateExplorerFolderPicker(filterByInput = false) {
+    if (!state.explorerFolderPicker.active) return;
+    const query = filterByInput ? els.explorerModalInput.value : '';
+    const items = getExplorerFolderCandidates(query, !filterByInput);
+    const currentVal = normalizeTargetFolder(els.explorerModalInput.value).value;
+    const exactIdx = !filterByInput ? items.findIndex(item => item.value === currentVal) : -1;
+    state.explorerFolderPicker.items = items;
+    state.explorerFolderPicker.selectedIndex = exactIdx >= 0 ? exactIdx : 0;
+    renderExplorerFolderList({ scroll: exactIdx >= 0 });
+  }
 
-    async function submitExplorerModal(rawValue = els.explorerModalInput.value) {
-      const cb = state.explorerModalCallback;
-      if (!cb) return;
-      const res = await cb(rawValue);
-      if (res !== false) closeExplorerModal();
-    }
+  async function submitExplorerModal(rawValue = els.explorerModalInput.value) {
+    const cb = state.explorerModalCallback;
+    if (!cb) return;
+    const res = await cb(rawValue);
+    if (res !== false) closeExplorerModal();
+  }
 
-    async function selectExplorerFolderItem(index) {
-      const item = state.explorerFolderPicker.items[index];
-      if (!item) return;
-      els.explorerModalInput.value = item.value;
-      await submitExplorerModal(item.value);
-    }
+  async function selectExplorerFolderItem(index) {
+    const item = state.explorerFolderPicker.items[index];
+    if (!item) return;
+    els.explorerModalInput.value = item.value;
+    await submitExplorerModal(item.value);
+  }
 
-    function openExplorerModal({ title, desc = '', detail = '', value = '', placeholder = '', hint = '', okText = '확인', showFolderPicker = false, excludeFolderPrefix = null, onConfirm }) {
-      if (isReadOnlyMobile()) return;
-      els.explorerModalTitle.textContent = title;
-      setTextWithDetail(els.explorerModalDesc, desc, detail);
-      els.explorerModalDesc.classList.toggle('hidden', !desc && !detail);
-      els.explorerModalInput.value = value;
-      els.explorerModalInput.placeholder = placeholder;
-      els.explorerModalHint.textContent = hint;
-      els.explorerModalHint.classList.toggle('hidden', !hint);
-      els.btnConfirmExplorerModal.textContent = okText;
-      els.explorerModal.classList.toggle('explorer-modal-wide', showFolderPicker);
+  function openExplorerModal({ title, desc = '', detail = '', value = '', placeholder = '', hint = '', okText = '확인', showFolderPicker = false, excludeFolderPrefix = null, onConfirm }) {
+    if (isReadOnlyMobile()) return;
+    els.explorerModalTitle.textContent = title;
+    setTextWithDetail(els.explorerModalDesc, desc, detail);
+    els.explorerModalDesc.classList.toggle('hidden', !desc && !detail);
+    els.explorerModalInput.value = value;
+    els.explorerModalInput.placeholder = placeholder;
+    els.explorerModalHint.textContent = hint;
+    els.explorerModalHint.classList.toggle('hidden', !hint);
+    els.btnConfirmExplorerModal.textContent = okText;
+    els.explorerModal.classList.toggle('explorer-modal-wide', showFolderPicker);
 
-      if (showFolderPicker) {
-        const folders = getAllKnownFolders().filter(f => {
-          if (!excludeFolderPrefix) return true;
-          return f !== excludeFolderPrefix && !f.startsWith(`${excludeFolderPrefix}/`);
-        });
-        state.explorerModalFolders = ['', ...folders];
-        state.explorerFolderPicker = { active: true, items: [], selectedIndex: 0 };
-        updateExplorerFolderPicker(false); // 모달 오픈 시 전체 목록 즉시 표시
-      } else {
-        state.explorerModalFolders = [];
-        state.explorerFolderPicker = { active: false, items: [], selectedIndex: 0 };
-        renderExplorerFolderList();
-      }
-
-      state.explorerModalCallback = onConfirm;
-      setModalOpen(els.explorerModal, true);
-      setTimeout(() => {
-        els.explorerModalInput.focus();
-        els.explorerModalInput.select();
-      }, 30);
-    }
-
-    function closeExplorerModal() {
-      setModalOpen(els.explorerModal, false);
-      state.explorerModalCallback = null;
+    if (showFolderPicker) {
+      const folders = getAllKnownFolders().filter(f => {
+        if (!excludeFolderPrefix) return true;
+        return f !== excludeFolderPrefix && !f.startsWith(`${excludeFolderPrefix}/`);
+      });
+      state.explorerModalFolders = ['', ...folders];
+      state.explorerFolderPicker = { active: true, items: [], selectedIndex: 0 };
+      updateExplorerFolderPicker(false); // 모달 오픈 시 전체 목록 즉시 표시
+    } else {
+      state.explorerModalFolders = [];
       state.explorerFolderPicker = { active: false, items: [], selectedIndex: 0 };
       renderExplorerFolderList();
     }
 
-    function promptNewFolder(parentFolder = '') {
-      openExplorerModal({
-        title: '새 폴더 만들기',
-        desc: parentFolder ? `위치: ${parentFolder}/` : '위치: 루트 폴더',
-        placeholder: '예: 1_Projects',
-        hint: 'GitHub 빈 폴더 유지를 위해 숨김 .gitkeep 파일이 함께 커밋됩니다.',
-        okText: '생성',
-        onConfirm: (raw) => {
-          const name = validateSingleName(raw);
-          if (!name) {
-            showToast('유효한 폴더 이름을 입력해 주세요. (/, \\ 사용 불가)', 'warning');
-            return false;
-          }
-          const folderPath = parentFolder ? `${parentFolder}/${name}` : name;
-          if (getAllKnownFolders().includes(folderPath)) {
-            showToast('이미 같은 이름의 폴더가 존재합니다.', 'warning');
-            return false;
-          }
-          const keepPath = `${folderPath}/.gitkeep`;
-          state.pendingChanges[keepPath] = { type: 'create', content: '', sha: null };
-          addFileToIndex(keepPath);
-          expandAncestors(folderPath);
-          updateDirtyState();
-          renderFileTree();
-          showToast(`새 폴더 임시 생성: ${folderPath} (저장 시 커밋)`, 'info');
-        }
-      });
-    }
+    state.explorerModalCallback = onConfirm;
+    setModalOpen(els.explorerModal, true);
+    setTimeout(() => {
+      els.explorerModalInput.focus();
+      els.explorerModalInput.select();
+    }, 30);
+  }
 
-    function createNewBase(parentFolder = '', rawName = '무제') {
-      if (isReadOnlyMobile()) return;
-      const cleanFolder = String(parentFolder || '').trim().replace(/^\/+|\/+$/g, '');
-      const cleaned = String(rawName ?? '').trim().replace(/\.base(\.json)?$/i, '').trim() || '무제';
-      const name = validateSingleName(cleaned);
-      if (!name) {
-        showToast('유효한 베이스 파일 이름을 입력해 주세요.', 'warning');
-        return;
-      }
-      const path = cleanFolder ? `${cleanFolder}/${name}.base.json` : `${name}.base.json`;
-      if (getAllFilePaths().includes(path)) {
-        showToast('이미 같은 이름의 파일이 존재합니다.', 'warning');
-        return;
-      }
-      const filterExpr = cleanFolder
-        ? `file.inFolder(${JSON.stringify(cleanFolder)})`
-        : 'file.ext == "md"';
-      const content = JSON.stringify({
-        schemaVersion: 1,
-        filters: { and: [filterExpr] },
-        views: [{
-          type: 'table',
-          name: '테이블 뷰',
-          order: ['file.name', 'file.folder']
-        }]
-      }, null, 2) + '\n';
-      openCreatedFile(path, content, cleanFolder);
-      showToast(`새 베이스 임시 생성: 저장 버튼을 눌러 커밋하세요`, 'info');
-    }
+  function closeExplorerModal() {
+    setModalOpen(els.explorerModal, false);
+    state.explorerModalCallback = null;
+    state.explorerFolderPicker = { active: false, items: [], selectedIndex: 0 };
+    renderExplorerFolderList();
+  }
 
-    async function duplicateFile(path) {
-      try {
-        const newPath = getUniquePath(path);
-        const payload = await getFilePayload(path);
-        stageFileCreate(newPath, payload);
-        addFileToIndex(newPath);
-        expandAncestors(getFolderFromPath(newPath));
-        if (isMdFile(newPath) || isBaseFile(newPath)) {
-          await openNote(newPath);
+  function promptNewFolder(parentFolder = '') {
+    openExplorerModal({
+      title: '새 폴더 만들기',
+      desc: parentFolder ? `위치: ${parentFolder}/` : '위치: 루트 폴더',
+      placeholder: '예: 1_Projects',
+      hint: 'GitHub 빈 폴더 유지를 위해 숨김 .gitkeep 파일이 함께 커밋됩니다.',
+      okText: '생성',
+      onConfirm: (raw) => {
+        const name = validateSingleName(raw);
+        if (!name) {
+          showToast('유효한 폴더 이름을 입력해 주세요. (/, \\ 사용 불가)', 'warning');
+          return false;
         }
-        refreshExplorerViews();
-        showToast(`복사본 생성 대기: ${getBaseName(newPath)} (저장 시 커밋)`, 'info');
-      } catch (err) {
-        showToast(`복사본 생성 실패: ${err.message}`, 'error');
+        const folderPath = parentFolder ? `${parentFolder}/${name}` : name;
+        if (getAllKnownFolders().includes(folderPath)) {
+          showToast('이미 같은 이름의 폴더가 존재합니다.', 'warning');
+          return false;
+        }
+        const keepPath = `${folderPath}/.gitkeep`;
+        state.pendingChanges[keepPath] = { type: 'create', content: '', sha: null };
+        addFileToIndex(keepPath);
+        expandAncestors(folderPath);
+        updateDirtyState();
+        renderFileTree();
+        showToast(`새 폴더 임시 생성: ${folderPath} (저장 시 커밋)`, 'info');
       }
-    }
+    });
+  }
 
-    async function duplicateFolder(folderPath) {
-      const files = getFilesUnderFolder(folderPath);
-      if (files.length === 0) return;
-      const newFolder = getUniqueFolderPath(folderPath);
-      try {
-        const pairs = [];
-        for (const src of files) {
-          const payload = await getFilePayload(src);
-          pairs.push({ dest: `${newFolder}/${src.slice(folderPath.length + 1)}`, payload });
-        }
-        for (const { dest, payload } of pairs) {
-          stageFileCreate(dest, payload);
-          addFileToIndex(dest);
-        }
-        expandAncestors(newFolder);
-        refreshExplorerViews();
-        showToast(`폴더 복사본 생성 대기: ${newFolder} (저장 시 커밋)`, 'info');
-      } catch (err) {
-        showToast(`폴더 복제 실패: ${err.message}`, 'error');
+  function createNewBase(parentFolder = '', rawName = '무제') {
+    if (isReadOnlyMobile()) return;
+    const cleanFolder = String(parentFolder || '').trim().replace(/^\/+|\/+$/g, '');
+    const cleaned = String(rawName ?? '').trim().replace(/\.base(\.json)?$/i, '').trim() || '무제';
+    const name = validateSingleName(cleaned);
+    if (!name) {
+      showToast('유효한 베이스 파일 이름을 입력해 주세요.', 'warning');
+      return;
+    }
+    const path = cleanFolder ? `${cleanFolder}/${name}.base.json` : `${name}.base.json`;
+    if (getAllFilePaths().includes(path)) {
+      showToast('이미 같은 이름의 파일이 존재합니다.', 'warning');
+      return;
+    }
+    const filterExpr = cleanFolder
+      ? `file.inFolder(${JSON.stringify(cleanFolder)})`
+      : 'file.ext == "md"';
+    const content = JSON.stringify({
+      schemaVersion: 1,
+      filters: { and: [filterExpr] },
+      views: [{
+        type: 'table',
+        name: '테이블 뷰',
+        order: ['file.name', 'file.folder']
+      }]
+    }, null, 2) + '\n';
+    openCreatedFile(path, content, cleanFolder);
+    showToast(`새 베이스 임시 생성: 저장 버튼을 눌러 커밋하세요`, 'info');
+  }
+
+  async function duplicateFile(path) {
+    try {
+      const newPath = getUniquePath(path);
+      const payload = await getFilePayload(path);
+      stageFileCreate(newPath, payload);
+      addFileToIndex(newPath);
+      expandAncestors(getFolderFromPath(newPath));
+      if (isMdFile(newPath) || isBaseFile(newPath)) {
+        await openNote(newPath);
       }
-    }
-
-    async function moveSingleFile(oldPath, newPath, label, targetFolder = '') {
-      const payload = await getFilePayload(oldPath);
-      const oldAllFiles = getAllFilePaths();
-      stageFileMove(oldPath, newPath, payload);
-      const linkResult = updateWikilinksForMoves(new Map([[oldPath, newPath]]), oldAllFiles, getAllFilePaths());
-      if (targetFolder) expandAncestors(targetFolder);
       refreshExplorerViews();
-      showToast(`${label}${formatLinkUpdateToast(linkResult)} (저장 시 커밋)`, linkResult.uncachedCount > 0 ? 'warning' : 'info');
+      showToast(`복사본 생성 대기: ${getBaseName(newPath)} (저장 시 커밋)`, 'info');
+    } catch (err) {
+      showToast(`복사본 생성 실패: ${err.message}`, 'error');
     }
+  }
 
-    function promptRenameFile(path) {
-      const parent = getFolderFromPath(path);
-      const isMd = isMdFile(path);
-      const isBase = isBaseFile(path);
-      const ext = isMd ? '.md' : isBase ? '.base.json' : '';
-      const stripExt = (name) => ext ? name.replace(new RegExp(`${ext.replace(/\./g, '\\.')}$`, 'i'), '') : name;
-      const initName = stripExt(getBaseName(path));
-      openExplorerModal({
-        title: '파일 이름 바꾸기',
-        value: initName,
-        hint: ext ? `${ext} 확장자는 자동 유지됩니다.` : '확장자를 포함해 입력해 주세요.',
-        okText: '변경',
-        onConfirm: async (raw) => {
-          const base = stripExt(raw.trim());
-          const valid = validateSingleName(base);
-          if (!valid) {
-            showToast('유효한 파일 이름을 입력해 주세요. (/, \\ 사용 불가)', 'warning');
-            return false;
-          }
-          const nextName = `${valid}${ext}`;
-          const newPath = parent ? `${parent}/${nextName}` : nextName;
-          if (newPath === path) return;
-          if (getAllFilePaths().includes(newPath)) {
-            showToast('이미 같은 이름의 파일이 존재합니다.', 'warning');
-            return false;
-          }
-          try {
-            await moveSingleFile(path, newPath, `이름 변경 대기: ${nextName}`);
-          } catch (err) {
-            showToast(`이름 변경 실패: ${err.message}`, 'error');
+  async function duplicateFolder(folderPath) {
+    const files = getFilesUnderFolder(folderPath);
+    if (files.length === 0) return;
+    const newFolder = getUniqueFolderPath(folderPath);
+    try {
+      const pairs = [];
+      for (const src of files) {
+        const payload = await getFilePayload(src);
+        pairs.push({ dest: `${newFolder}/${src.slice(folderPath.length + 1)}`, payload });
+      }
+      for (const { dest, payload } of pairs) {
+        stageFileCreate(dest, payload);
+        addFileToIndex(dest);
+      }
+      expandAncestors(newFolder);
+      refreshExplorerViews();
+      showToast(`폴더 복사본 생성 대기: ${newFolder} (저장 시 커밋)`, 'info');
+    } catch (err) {
+      showToast(`폴더 복제 실패: ${err.message}`, 'error');
+    }
+  }
+
+  async function moveSingleFile(oldPath, newPath, label, targetFolder = '') {
+    const payload = await getFilePayload(oldPath);
+    const oldAllFiles = getAllFilePaths();
+    stageFileMove(oldPath, newPath, payload);
+    const linkResult = updateWikilinksForMoves(new Map([[oldPath, newPath]]), oldAllFiles, getAllFilePaths());
+    if (targetFolder) expandAncestors(targetFolder);
+    refreshExplorerViews();
+    showToast(`${label}${formatLinkUpdateToast(linkResult)} (저장 시 커밋)`, linkResult.uncachedCount > 0 ? 'warning' : 'info');
+  }
+
+  function promptRenameFile(path) {
+    const parent = getFolderFromPath(path);
+    const isMd = isMdFile(path);
+    const isBase = isBaseFile(path);
+    const ext = isMd ? '.md' : isBase ? '.base.json' : '';
+    const stripExt = (name) => ext ? name.replace(new RegExp(`${ext.replace(/\./g, '\\.')}$`, 'i'), '') : name;
+    const initName = stripExt(getBaseName(path));
+    openExplorerModal({
+      title: '파일 이름 바꾸기',
+      value: initName,
+      hint: ext ? `${ext} 확장자는 자동 유지됩니다.` : '확장자를 포함해 입력해 주세요.',
+      okText: '변경',
+      onConfirm: async (raw) => {
+        const base = stripExt(raw.trim());
+        const valid = validateSingleName(base);
+        if (!valid) {
+          showToast('유효한 파일 이름을 입력해 주세요. (/, \\ 사용 불가)', 'warning');
+          return false;
+        }
+        const nextName = `${valid}${ext}`;
+        const newPath = parent ? `${parent}/${nextName}` : nextName;
+        if (newPath === path) return;
+        if (getAllFilePaths().includes(newPath)) {
+          showToast('이미 같은 이름의 파일이 존재합니다.', 'warning');
+          return false;
+        }
+        try {
+          await moveSingleFile(path, newPath, `이름 변경 대기: ${nextName}`);
+        } catch (err) {
+          showToast(`이름 변경 실패: ${err.message}`, 'error');
+        }
+      }
+    });
+  }
+
+  async function moveFileToFolder(path, targetFolder) {
+    const baseName = getBaseName(path);
+    const newPath = targetFolder ? `${targetFolder}/${baseName}` : baseName;
+    if (newPath === path) return;
+    if (getAllFilePaths().includes(newPath)) {
+      showToast('대상 폴더에 같은 이름의 파일이 이미 존재합니다.', 'warning');
+      return;
+    }
+    try {
+      await moveSingleFile(path, newPath, `파일 이동 대기: ${newPath}`, targetFolder);
+    } catch (err) {
+      showToast(`파일 이동 실패: ${err.message}`, 'error');
+    }
+  }
+
+  function promptMoveFile(path) {
+    const currentFolder = getFolderFromPath(path);
+    openExplorerModal({
+      title: '파일 이동',
+      desc: '이동할 폴더 경로를 선택하거나 입력하세요.',
+      detail: path,
+      value: currentFolder,
+      placeholder: '비워두면 루트 폴더로 이동',
+      showFolderPicker: true,
+      okText: '이동',
+      onConfirm: async (raw) => {
+        const norm = normalizeTargetFolder(raw);
+        if (!norm.ok) {
+          showToast('올바른 폴더 경로를 입력해 주세요.', 'warning');
+          return false;
+        }
+        await moveFileToFolder(path, norm.value);
+      }
+    });
+  }
+
+  async function relocateFolder(oldFolder, newFolder) {
+    if (newFolder === oldFolder) return;
+    if (newFolder.startsWith(`${oldFolder}/`)) {
+      showToast('자기 자신이나 하위 폴더로는 이동할 수 없습니다.', 'warning');
+      return;
+    }
+    const files = getFilesUnderFolder(oldFolder);
+    if (files.length === 0) return;
+    const fileSet = new Set(files);
+    const existingSet = new Set(getAllFilePaths());
+    const mapped = files.map(src => ({ from: src, to: `${newFolder}/${src.slice(oldFolder.length + 1)}` }));
+    const conflict = mapped.find(m => existingSet.has(m.to) && !fileSet.has(m.to));
+    if (conflict) {
+      showToast(`중복되는 경로가 있어 중단했습니다: ${conflict.to}`, 'warning');
+      return;
+    }
+    try {
+      const loaded = [];
+      for (const m of mapped) {
+        const payload = await getFilePayload(m.from);
+        loaded.push({ ...m, payload });
+      }
+      const oldAllFiles = getAllFilePaths();
+      const renameMap = new Map(mapped.map(m => [m.from, m.to]));
+      for (const item of loaded) {
+        stageFileMove(item.from, item.to, item.payload);
+      }
+      const linkResult = updateWikilinksForMoves(renameMap, oldAllFiles, getAllFilePaths());
+      const nextExpanded = new Set();
+      for (const f of state.expandedFolders) {
+        if (f === oldFolder || f.startsWith(`${oldFolder}/`)) {
+          nextExpanded.add(`${newFolder}${f.slice(oldFolder.length)}`);
+        } else {
+          nextExpanded.add(f);
+        }
+      }
+      state.expandedFolders = nextExpanded;
+      expandAncestors(newFolder);
+      refreshExplorerViews();
+      showToast(
+        `폴더 변경 대기: ${oldFolder} → ${newFolder}${formatLinkUpdateToast(linkResult)} (저장 시 커밋)`,
+        linkResult.uncachedCount > 0 ? 'warning' : 'info'
+      );
+    } catch (err) {
+      showToast(`폴더 변경 실패: ${err.message}`, 'error');
+    }
+  }
+
+  function promptRenameFolder(folderPath) {
+    const parent = getFolderFromPath(folderPath);
+    const currentName = getBaseName(folderPath);
+    openExplorerModal({
+      title: '폴더 이름 바꾸기',
+      value: currentName,
+      okText: '변경',
+      onConfirm: async (raw) => {
+        const valid = validateSingleName(raw);
+        if (!valid) {
+          showToast('유효한 폴더 이름을 입력해 주세요. (/, \\ 사용 불가)', 'warning');
+          return false;
+        }
+        const newFolder = parent ? `${parent}/${valid}` : valid;
+        await relocateFolder(folderPath, newFolder);
+      }
+    });
+  }
+
+  function promptMoveFolder(folderPath) {
+    const currentParent = getFolderFromPath(folderPath);
+    const folderName = getBaseName(folderPath);
+    openExplorerModal({
+      title: '폴더 이동',
+      desc: '이동할 상위 폴더 경로를 선택하거나 입력하세요.',
+      detail: folderPath,
+      value: currentParent,
+      placeholder: '비워두면 루트 폴더로 이동',
+      showFolderPicker: true,
+      excludeFolderPrefix: folderPath,
+      okText: '이동',
+      onConfirm: async (raw) => {
+        const norm = normalizeTargetFolder(raw);
+        if (!norm.ok) {
+          showToast('올바른 폴더 경로를 입력해 주세요.', 'warning');
+          return false;
+        }
+        const newFolder = norm.value ? `${norm.value}/${folderName}` : folderName;
+        await relocateFolder(folderPath, newFolder);
+      }
+    });
+  }
+
+  async function finishDelete(wasActive, closedIdx, toastMsg) {
+    if (state.tabs.length === 0) {
+      openNewEmptyTab({ replaceHistory: true });
+    } else if (wasActive) {
+      await activateTab(state.tabs[Math.min(Math.max(0, closedIdx), state.tabs.length - 1)].id);
+    }
+    refreshExplorerViews();
+    showToast(toastMsg, 'info');
+  }
+
+  function deleteFile(target) {
+    openConfirm({
+      title: '파일 삭제',
+      message: `"${getBaseName(target)}" 파일을 삭제할까요?`,
+      detail: target,
+      okText: '삭제',
+      isDanger: true,
+      onConfirm: async () => {
+        const wasActive = state.activePath === target;
+        const closedIdx = state.tabs.findIndex(t => t.path === target);
+        stageFileDelete(target, wasActive ? state.activeSha : null);
+        await finishDelete(wasActive, closedIdx, '삭제 대기: 저장 버튼을 눌러 커밋하세요');
+      }
+    });
+  }
+
+  function deleteFolder(folderPath) {
+    const files = getFilesUnderFolder(folderPath);
+    if (files.length === 0) return;
+    const visibleCount = files.filter(p => getBaseName(p) !== '.gitkeep').length;
+    const countDesc = visibleCount > 0 ? `내부 파일 ${visibleCount}개 포함` : '빈 폴더';
+    openConfirm({
+      title: '폴더 삭제',
+      message: `"${getBaseName(folderPath)}" 폴더를 삭제할까요? (${countDesc})`,
+      detail: folderPath,
+      okText: '삭제',
+      isDanger: true,
+      onConfirm: async () => {
+        const wasActive = Boolean(state.activePath && files.includes(state.activePath));
+        const closedIdx = wasActive ? state.tabs.findIndex(t => t.id === state.activeTabId) : -1;
+        for (const p of files) stageFileDelete(p);
+        for (const f of [...state.expandedFolders]) {
+          if (f === folderPath || f.startsWith(`${folderPath}/`)) {
+            state.expandedFolders.delete(f);
           }
         }
-      });
+        await finishDelete(wasActive, closedIdx, `폴더 삭제 대기: ${folderPath} (저장 시 커밋)`);
+      }
+    });
+  }
+
+  function revealFileInExplorer(path) {
+    if (!path) return;
+    if (state.searchQuery) {
+      els.searchInput.value = '';
+      state.searchQuery = '';
+      els.btnClearSearch.classList.add('hidden');
+    }
+    expandAncestors(getFolderFromPath(path));
+    renderFileTree();
+    if (window.innerWidth < 768) openDrawer();
+
+    requestAnimationFrame(() => {
+      const targetEl = els.fileTree.querySelector(`[data-file-path="${cssEscape(path)}"]`);
+      if (!targetEl) return;
+      targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      targetEl.classList.add('ring-2', 'ring-violet-500');
+      setTimeout(() => targetEl.classList.remove('ring-2', 'ring-violet-500'), 1400);
+    });
+  }
+
+  function closeContextMenu() {
+    els.contextMenu.classList.add('hidden');
+    els.contextMenu.innerHTML = '';
+    if (state.contextMenuTargetEl) {
+      state.contextMenuTargetEl.classList.remove('ring-1', 'ring-violet-500/60', 'bg-violet-50/70', 'dark:bg-violet-600/15');
+      state.contextMenuTargetEl = null;
+    }
+  }
+
+  function openContextMenu(clientX, clientY, type, targetPath, targetEl = null) {
+    if (state.mode === 'none') return;
+    const readOnly = isReadOnlyMobile();
+    if (readOnly && type !== 'file') return;
+    closeContextMenu();
+    state.currentContextMenu = { type, targetPath };
+    if (targetEl) {
+      state.contextMenuTargetEl = targetEl;
+      targetEl.classList.add('ring-1', 'ring-violet-500/60', 'bg-violet-50/70', 'dark:bg-violet-600/15');
     }
 
-    async function moveFileToFolder(path, targetFolder) {
-      const baseName = getBaseName(path);
-      const newPath = targetFolder ? `${targetFolder}/${baseName}` : baseName;
-      if (newPath === path) return;
-      if (getAllFilePaths().includes(newPath)) {
-        showToast('대상 폴더에 같은 이름의 파일이 이미 존재합니다.', 'warning');
-        return;
-      }
+    const item = (id, icon, label, danger = false) =>
+      `<button type="button" role="menuitem" data-ctx-action="${id}" class="w-full px-3 py-1.5 flex items-center gap-2 text-left transition ${danger
+        ? 'text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40'
+        : 'hover:bg-violet-50 hover:text-violet-700 dark:hover:bg-violet-600/20 dark:hover:text-violet-200'
+      }"><span class="w-4 flex items-center justify-center shrink-0 opacity-80">${icon}</span><span class="truncate">${label}</span></button>`;
+    const sep = '<div class="my-1 border-t border-gray-200 dark:border-white/15"></div>';
+    const svg = (inner) => svgIcon(inner, '1.75');
+    const icons = {
+      newNote: svg('<path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M3 15h6"/><path d="M6 12v6"/>'),
+      newFolder: svg('<path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>'),
+      upload: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>'),
+      rename: svg('<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>'),
+      move: svg('<path d="M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1"/><path d="M2 13h10"/><path d="m9 16 3-3-3-3"/>'),
+      duplicate: svg('<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>'),
+      copyPath: svg('<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>'),
+      copyLink: svg('<path d="M16 3h3v18h-3"/><path d="M8 21H5V3h3"/>'),
+      delete: svg('<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>'),
+      newTab: svg('<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 12h8"/><path d="M12 8v8"/>'),
+      reveal: svg('<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>'),
+      expandAll: svg(SVG_PATHS.expandAll),
+      collapseAll: svg(SVG_PATHS.collapseAll)
+    };
+
+    if (type === 'folder') {
+      els.contextMenu.innerHTML = [
+        item('new-note', icons.newNote, '새 노트'),
+        item('new-folder', icons.newFolder, '새 폴더'),
+        item('new-base', getTabIcon('.base.json'), '새 베이스'),
+        item('upload-files', icons.upload, '파일 업로드'),
+        sep,
+        item('rename-folder', icons.rename, '이름 바꾸기'),
+        item('move-folder', icons.move, '폴더 이동'),
+        item('duplicate-folder', icons.duplicate, '복사본 생성'),
+        sep,
+        item('copy-path', icons.copyPath, '폴더 경로 복사'),
+        sep,
+        item('delete-folder', icons.delete, '삭제', true)
+      ].join('');
+    } else if (type === 'file') {
+      els.contextMenu.innerHTML = readOnly
+        ? [
+          item('open-file-new-tab', icons.newTab, '새 탭에서 열기'),
+          item('reveal-file', icons.reveal, '탐색기에서 파일 보기'),
+          sep,
+          item('copy-path', icons.copyPath, '경로 복사'),
+          item('copy-wikilink', icons.copyLink, '링크 복사')
+        ].join('')
+        : [
+          item('open-file', getTabIcon(targetPath), '열기'),
+          item('open-file-new-tab', icons.newTab, '새 탭에서 열기'),
+          item('reveal-file', icons.reveal, '탐색기에서 파일 보기'),
+          item('replace-file', icons.upload, '수정본 업로드 (덮어쓰기)'),
+          sep,
+          item('rename-file', icons.rename, '이름 바꾸기'),
+          item('move-file', icons.move, '파일 이동'),
+          item('duplicate-file', icons.duplicate, '복사본 생성'),
+          sep,
+          item('copy-path', icons.copyPath, '경로 복사'),
+          item('copy-wikilink', icons.copyLink, '링크 복사'),
+          sep,
+          item('delete-file', icons.delete, '삭제', true)
+        ].join('');
+    } else {
+      els.contextMenu.innerHTML = [
+        item('new-note', icons.newNote, '새 노트'),
+        item('new-folder', icons.newFolder, '새 폴더'),
+        item('new-base', getTabIcon('.base.json'), '새 베이스'),
+        item('upload-files', icons.upload, '파일 업로드'),
+        sep,
+        item('expand-all', icons.expandAll, '모두 펼치기'),
+        item('collapse-all', icons.collapseAll, '모두 접기')
+      ].join('');
+    }
+
+    els.contextMenu.classList.remove('hidden');
+    els.contextMenu.style.left = '0px';
+    els.contextMenu.style.top = '0px';
+    const rect = els.contextMenu.getBoundingClientRect();
+    const left = Math.max(8, Math.min(clientX, window.innerWidth - rect.width - 8));
+    const top = Math.max(8, Math.min(clientY, window.innerHeight - rect.height - 8));
+    els.contextMenu.style.left = `${left}px`;
+    els.contextMenu.style.top = `${top}px`;
+  }
+
+  function readFileAsBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = String(reader.result || '');
+        const commaIdx = result.indexOf(',');
+        resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+      };
+      reader.onerror = () => reject(new Error(`파일 읽기 실패: ${file.name}`));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function stageUploadedFile(targetPath, file) {
+    const isTextNote = isMdFile(targetPath) || isBaseFile(targetPath);
+    const base64 = await readFileAsBase64(file);
+    const content = isTextNote ? base64ToUtf8(base64) : base64;
+    const isBase64 = !isTextNote;
+
+    const pending = state.pendingChanges[targetPath];
+    const remoteBlob = getFileLookup().blobMap.get(targetPath);
+    const isUpdate = pending?.type !== 'create' && (getAllFilePaths().includes(targetPath) || Boolean(remoteBlob));
+    state.pendingChanges[targetPath] = {
+      type: isUpdate ? 'update' : 'create',
+      content,
+      sha: isUpdate ? (pending?.sha ?? remoteBlob?.sha ?? null) : null,
+      ...(isBase64 ? { isBase64: true } : {})
+    };
+
+    addFileToIndex(targetPath);
+    clearBlobCache(targetPath);
+    if (isTextNote) {
+      invalidateBacklinksCache();
+      invalidateVaultPropCache();
+    }
+    if (state.activePath === targetPath && isTextNote) {
+      els.markdownEditor.value = content;
+      renderPreview();
+    }
+  }
+
+  function triggerFileUpload(mode, targetPath) {
+    if (state.mode === 'none' || isReadOnlyMobile()) return;
+    state.pendingUploadTarget = { mode, targetPath: targetPath || '' };
+    els.fileUploadInput.multiple = mode !== 'replace';
+    els.fileUploadInput.value = '';
+    els.fileUploadInput.click();
+  }
+
+  async function handleFileUploadInput(fileList) {
+    const target = state.pendingUploadTarget;
+    state.pendingUploadTarget = null;
+    const files = Array.from(fileList || []);
+    if (!target || files.length === 0) return;
+
+    const applyUploads = async (items) => {
       try {
-        await moveSingleFile(path, newPath, `파일 이동 대기: ${newPath}`, targetFolder);
-      } catch (err) {
-        showToast(`파일 이동 실패: ${err.message}`, 'error');
-      }
-    }
-
-    function promptMoveFile(path) {
-      const currentFolder = getFolderFromPath(path);
-      openExplorerModal({
-        title: '파일 이동',
-        desc: '이동할 폴더 경로를 선택하거나 입력하세요.',
-        detail: path,
-        value: currentFolder,
-        placeholder: '비워두면 루트 폴더로 이동',
-        showFolderPicker: true,
-        okText: '이동',
-        onConfirm: async (raw) => {
-          const norm = normalizeTargetFolder(raw);
-          if (!norm.ok) {
-            showToast('올바른 폴더 경로를 입력해 주세요.', 'warning');
-            return false;
-          }
-          await moveFileToFolder(path, norm.value);
+        for (const { file, destPath } of items) {
+          await stageUploadedFile(destPath, file);
         }
-      });
-    }
-
-    async function relocateFolder(oldFolder, newFolder) {
-      if (newFolder === oldFolder) return;
-      if (newFolder.startsWith(`${oldFolder}/`)) {
-        showToast('자기 자신이나 하위 폴더로는 이동할 수 없습니다.', 'warning');
-        return;
-      }
-      const files = getFilesUnderFolder(oldFolder);
-      if (files.length === 0) return;
-      const fileSet = new Set(files);
-      const existingSet = new Set(getAllFilePaths());
-      const mapped = files.map(src => ({ from: src, to: `${newFolder}/${src.slice(oldFolder.length + 1)}` }));
-      const conflict = mapped.find(m => existingSet.has(m.to) && !fileSet.has(m.to));
-      if (conflict) {
-        showToast(`중복되는 경로가 있어 중단했습니다: ${conflict.to}`, 'warning');
-        return;
-      }
-      try {
-        const loaded = [];
-        for (const m of mapped) {
-          const payload = await getFilePayload(m.from);
-          loaded.push({ ...m, payload });
+        if (target.mode === 'folder' && target.targetPath) {
+          expandAncestors(target.targetPath);
         }
-        const oldAllFiles = getAllFilePaths();
-        const renameMap = new Map(mapped.map(m => [m.from, m.to]));
-        for (const item of loaded) {
-          stageFileMove(item.from, item.to, item.payload);
-        }
-        const linkResult = updateWikilinksForMoves(renameMap, oldAllFiles, getAllFilePaths());
-        const nextExpanded = new Set();
-        for (const f of state.expandedFolders) {
-          if (f === oldFolder || f.startsWith(`${oldFolder}/`)) {
-            nextExpanded.add(`${newFolder}${f.slice(oldFolder.length)}`);
-          } else {
-            nextExpanded.add(f);
-          }
-        }
-        state.expandedFolders = nextExpanded;
-        expandAncestors(newFolder);
         refreshExplorerViews();
         showToast(
-          `폴더 변경 대기: ${oldFolder} → ${newFolder}${formatLinkUpdateToast(linkResult)} (저장 시 커밋)`,
-          linkResult.uncachedCount > 0 ? 'warning' : 'info'
+          items.length === 1
+            ? `업로드 대기: ${getBaseName(items[0].destPath)} (저장 시 커밋)`
+            : `${items.length}개 파일 업로드 대기 (저장 시 커밋)`,
+          'info'
         );
       } catch (err) {
-        showToast(`폴더 변경 실패: ${err.message}`, 'error');
+        showToast(`업로드 실패: ${err.message}`, 'error');
       }
-    }
+    };
 
-    function promptRenameFolder(folderPath) {
-      const parent = getFolderFromPath(folderPath);
-      const currentName = getBaseName(folderPath);
-      openExplorerModal({
-        title: '폴더 이름 바꾸기',
-        value: currentName,
-        okText: '변경',
-        onConfirm: async (raw) => {
-          const valid = validateSingleName(raw);
-          if (!valid) {
-            showToast('유효한 폴더 이름을 입력해 주세요. (/, \\ 사용 불가)', 'warning');
-            return false;
-          }
-          const newFolder = parent ? `${parent}/${valid}` : valid;
-          await relocateFolder(folderPath, newFolder);
-        }
-      });
-    }
-
-    function promptMoveFolder(folderPath) {
-      const currentParent = getFolderFromPath(folderPath);
-      const folderName = getBaseName(folderPath);
-      openExplorerModal({
-        title: '폴더 이동',
-        desc: '이동할 상위 폴더 경로를 선택하거나 입력하세요.',
-        detail: folderPath,
-        value: currentParent,
-        placeholder: '비워두면 루트 폴더로 이동',
-        showFolderPicker: true,
-        excludeFolderPrefix: folderPath,
-        okText: '이동',
-        onConfirm: async (raw) => {
-          const norm = normalizeTargetFolder(raw);
-          if (!norm.ok) {
-            showToast('올바른 폴더 경로를 입력해 주세요.', 'warning');
-            return false;
-          }
-          const newFolder = norm.value ? `${norm.value}/${folderName}` : folderName;
-          await relocateFolder(folderPath, newFolder);
-        }
-      });
-    }
-
-    async function finishDelete(wasActive, closedIdx, toastMsg) {
-      if (state.tabs.length === 0) {
-        openNewEmptyTab({ replaceHistory: true });
-      } else if (wasActive) {
-        await activateTab(state.tabs[Math.min(Math.max(0, closedIdx), state.tabs.length - 1)].id);
-      }
-      refreshExplorerViews();
-      showToast(toastMsg, 'info');
-    }
-
-    function deleteFile(target) {
-      openConfirm({
-        title: '파일 삭제',
-        message: `"${getBaseName(target)}" 파일을 삭제할까요?`,
-        detail: target,
-        okText: '삭제',
-        isDanger: true,
-        onConfirm: async () => {
-          const wasActive = state.activePath === target;
-          const closedIdx = state.tabs.findIndex(t => t.path === target);
-          stageFileDelete(target, wasActive ? state.activeSha : null);
-          await finishDelete(wasActive, closedIdx, '삭제 대기: 저장 버튼을 눌러 커밋하세요');
-        }
-      });
-    }
-
-    function deleteFolder(folderPath) {
-      const files = getFilesUnderFolder(folderPath);
-      if (files.length === 0) return;
-      const visibleCount = files.filter(p => getBaseName(p) !== '.gitkeep').length;
-      const countDesc = visibleCount > 0 ? `내부 파일 ${visibleCount}개 포함` : '빈 폴더';
-      openConfirm({
-        title: '폴더 삭제',
-        message: `"${getBaseName(folderPath)}" 폴더를 삭제할까요? (${countDesc})`,
-        detail: folderPath,
-        okText: '삭제',
-        isDanger: true,
-        onConfirm: async () => {
-          const wasActive = Boolean(state.activePath && files.includes(state.activePath));
-          const closedIdx = wasActive ? state.tabs.findIndex(t => t.id === state.activeTabId) : -1;
-          for (const p of files) stageFileDelete(p);
-          for (const f of [...state.expandedFolders]) {
-            if (f === folderPath || f.startsWith(`${folderPath}/`)) {
-              state.expandedFolders.delete(f);
-            }
-          }
-          await finishDelete(wasActive, closedIdx, `폴더 삭제 대기: ${folderPath} (저장 시 커밋)`);
-        }
-      });
-    }
-
-    function revealFileInExplorer(path) {
-      if (!path) return;
-      if (state.searchQuery) {
-        els.searchInput.value = '';
-        state.searchQuery = '';
-        els.btnClearSearch.classList.add('hidden');
-      }
-      expandAncestors(getFolderFromPath(path));
-      renderFileTree();
-      if (window.innerWidth < 768) openDrawer();
-
-      requestAnimationFrame(() => {
-        const targetEl = els.fileTree.querySelector(`[data-file-path="${cssEscape(path)}"]`);
-        if (!targetEl) return;
-        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        targetEl.classList.add('ring-2', 'ring-violet-500');
-        setTimeout(() => targetEl.classList.remove('ring-2', 'ring-violet-500'), 1400);
-      });
-    }
-
-    function closeContextMenu() {
-      els.contextMenu.classList.add('hidden');
-      els.contextMenu.innerHTML = '';
-      if (state.contextMenuTargetEl) {
-        state.contextMenuTargetEl.classList.remove('ring-1', 'ring-violet-500/60', 'bg-violet-50/70', 'dark:bg-violet-600/15');
-        state.contextMenuTargetEl = null;
-      }
-    }
-
-    function openContextMenu(clientX, clientY, type, targetPath, targetEl = null) {
-      if (state.mode === 'none') return;
-      const readOnly = isReadOnlyMobile();
-      if (readOnly && type !== 'file') return;
-      closeContextMenu();
-      state.currentContextMenu = { type, targetPath };
-      if (targetEl) {
-        state.contextMenuTargetEl = targetEl;
-        targetEl.classList.add('ring-1', 'ring-violet-500/60', 'bg-violet-50/70', 'dark:bg-violet-600/15');
-      }
-
-      const item = (id, icon, label, danger = false) =>
-        `<button type="button" role="menuitem" data-ctx-action="${id}" class="w-full px-3 py-1.5 flex items-center gap-2 text-left transition ${danger
-          ? 'text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40'
-          : 'hover:bg-violet-50 hover:text-violet-700 dark:hover:bg-violet-600/20 dark:hover:text-violet-200'
-        }"><span class="w-4 flex items-center justify-center shrink-0 opacity-80">${icon}</span><span class="truncate">${label}</span></button>`;
-      const sep = '<div class="my-1 border-t border-gray-200 dark:border-white/15"></div>';
-      const svg = (inner) => svgIcon(inner, '1.75');
-      const icons = {
-        newNote: svg('<path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M3 15h6"/><path d="M6 12v6"/>'),
-        newFolder: svg('<path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>'),
-        upload: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>'),
-        rename: svg('<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>'),
-        move: svg('<path d="M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1"/><path d="M2 13h10"/><path d="m9 16 3-3-3-3"/>'),
-        duplicate: svg('<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>'),
-        copyPath: svg('<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>'),
-        copyLink: svg('<path d="M16 3h3v18h-3"/><path d="M8 21H5V3h3"/>'),
-        delete: svg('<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>'),
-        newTab: svg('<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 12h8"/><path d="M12 8v8"/>'),
-        reveal: svg('<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>'),
-        expandAll: svg(SVG_PATHS.expandAll),
-        collapseAll: svg(SVG_PATHS.collapseAll)
-      };
-
-      if (type === 'folder') {
-        els.contextMenu.innerHTML = [
-          item('new-note', icons.newNote, '새 노트'),
-          item('new-folder', icons.newFolder, '새 폴더'),
-          item('new-base', getTabIcon('.base.json'), '새 베이스'),
-          item('upload-files', icons.upload, '파일 업로드'),
-          sep,
-          item('rename-folder', icons.rename, '이름 바꾸기'),
-          item('move-folder', icons.move, '폴더 이동'),
-          item('duplicate-folder', icons.duplicate, '복사본 생성'),
-          sep,
-          item('copy-path', icons.copyPath, '폴더 경로 복사'),
-          sep,
-          item('delete-folder', icons.delete, '삭제', true)
-        ].join('');
-      } else if (type === 'file') {
-        els.contextMenu.innerHTML = readOnly
-          ? [
-            item('open-file-new-tab', icons.newTab, '새 탭에서 열기'),
-            item('reveal-file', icons.reveal, '탐색기에서 파일 보기'),
-            sep,
-            item('copy-path', icons.copyPath, '경로 복사'),
-            item('copy-wikilink', icons.copyLink, '링크 복사')
-          ].join('')
-          : [
-            item('open-file', getTabIcon(targetPath), '열기'),
-            item('open-file-new-tab', icons.newTab, '새 탭에서 열기'),
-            item('reveal-file', icons.reveal, '탐색기에서 파일 보기'),
-            item('replace-file', icons.upload, '수정본 업로드 (덮어쓰기)'),
-            sep,
-            item('rename-file', icons.rename, '이름 바꾸기'),
-            item('move-file', icons.move, '파일 이동'),
-            item('duplicate-file', icons.duplicate, '복사본 생성'),
-            sep,
-            item('copy-path', icons.copyPath, '경로 복사'),
-            item('copy-wikilink', icons.copyLink, '링크 복사'),
-            sep,
-            item('delete-file', icons.delete, '삭제', true)
-          ].join('');
-      } else {
-        els.contextMenu.innerHTML = [
-          item('new-note', icons.newNote, '새 노트'),
-          item('new-folder', icons.newFolder, '새 폴더'),
-          item('new-base', getTabIcon('.base.json'), '새 베이스'),
-          item('upload-files', icons.upload, '파일 업로드'),
-          sep,
-          item('expand-all', icons.expandAll, '모두 펼치기'),
-          item('collapse-all', icons.collapseAll, '모두 접기')
-        ].join('');
-      }
-
-      els.contextMenu.classList.remove('hidden');
-      els.contextMenu.style.left = '0px';
-      els.contextMenu.style.top = '0px';
-      const rect = els.contextMenu.getBoundingClientRect();
-      const left = Math.max(8, Math.min(clientX, window.innerWidth - rect.width - 8));
-      const top = Math.max(8, Math.min(clientY, window.innerHeight - rect.height - 8));
-      els.contextMenu.style.left = `${left}px`;
-      els.contextMenu.style.top = `${top}px`;
-    }
-
-    function readFileAsBase64(file) {
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const result = String(reader.result || '');
-          const commaIdx = result.indexOf(',');
-          resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
-        };
-        reader.onerror = () => reject(new Error(`파일 읽기 실패: ${file.name}`));
-        reader.readAsDataURL(file);
-      });
-    }
-
-    async function stageUploadedFile(targetPath, file) {
-      const isTextNote = isMdFile(targetPath) || isBaseFile(targetPath);
-      const base64 = await readFileAsBase64(file);
-      const content = isTextNote ? base64ToUtf8(base64) : base64;
-      const isBase64 = !isTextNote;
-
-      const pending = state.pendingChanges[targetPath];
-      const remoteBlob = getFileLookup().blobMap.get(targetPath);
-      const isUpdate = pending?.type !== 'create' && (getAllFilePaths().includes(targetPath) || Boolean(remoteBlob));
-      state.pendingChanges[targetPath] = {
-        type: isUpdate ? 'update' : 'create',
-        content,
-        sha: isUpdate ? (pending?.sha ?? remoteBlob?.sha ?? null) : null,
-        ...(isBase64 ? { isBase64: true } : {})
-      };
-
-      addFileToIndex(targetPath);
-      clearBlobCache(targetPath);
-      if (isTextNote) {
-        invalidateBacklinksCache();
-        invalidateVaultPropCache();
-      }
-      if (state.activePath === targetPath && isTextNote) {
-        els.markdownEditor.value = content;
-        renderPreview();
-      }
-    }
-
-    function triggerFileUpload(mode, targetPath) {
-      if (state.mode === 'none' || isReadOnlyMobile()) return;
-      state.pendingUploadTarget = { mode, targetPath: targetPath || '' };
-      els.fileUploadInput.multiple = mode !== 'replace';
-      els.fileUploadInput.value = '';
-      els.fileUploadInput.click();
-    }
-
-    async function handleFileUploadInput(fileList) {
-      const target = state.pendingUploadTarget;
-      state.pendingUploadTarget = null;
-      const files = Array.from(fileList || []);
-      if (!target || files.length === 0) return;
-
-      const applyUploads = async (items) => {
-        try {
-          for (const { file, destPath } of items) {
-            await stageUploadedFile(destPath, file);
-          }
-          if (target.mode === 'folder' && target.targetPath) {
-            expandAncestors(target.targetPath);
-          }
-          refreshExplorerViews();
-          showToast(
-            items.length === 1
-              ? `업로드 대기: ${getBaseName(items[0].destPath)} (저장 시 커밋)`
-              : `${items.length}개 파일 업로드 대기 (저장 시 커밋)`,
-            'info'
-          );
-        } catch (err) {
-          showToast(`업로드 실패: ${err.message}`, 'error');
-        }
-      };
-
-      if (target.mode === 'replace') {
-        const selectedFile = files[0];
-        const expectedName = getBaseName(target.targetPath);
-        const item = [{ file: selectedFile, destPath: target.targetPath }];
-        if (selectedFile.name.normalize('NFC') !== expectedName.normalize('NFC')) {
-          openConfirm({
-            title: '파일명 불일치 확인',
-            message: `선택한 파일("${selectedFile.name}")의 이름이 대상 파일("${expectedName}")과 다릅니다. "${expectedName}" 파일에 덮어쓸까요?`,
-            okText: '덮어쓰기',
-            isDanger: true,
-            onConfirm: () => applyUploads(item)
-          });
-          return;
-        }
-        await applyUploads(item);
-        return;
-      }
-
-      const folder = target.targetPath.replace(/^\/+|\/+$/g, '');
-      const mapped = files.map(file => ({
-        file,
-        destPath: folder ? `${folder}/${file.name}` : file.name
-      }));
-      const existing = new Set(getAllFilePaths());
-      const overwriteTargets = mapped.filter(m => existing.has(m.destPath));
-
-      if (overwriteTargets.length > 0) {
+    if (target.mode === 'replace') {
+      const selectedFile = files[0];
+      const expectedName = getBaseName(target.targetPath);
+      const item = [{ file: selectedFile, destPath: target.targetPath }];
+      if (selectedFile.name.normalize('NFC') !== expectedName.normalize('NFC')) {
         openConfirm({
-          title: '파일 덮어쓰기',
-          message: `이미 존재하는 파일(${overwriteTargets.map(m => getBaseName(m.destPath)).join(', ')})이 있습니다. 덮어쓸까요?`,
+          title: '파일명 불일치 확인',
+          message: `선택한 파일("${selectedFile.name}")의 이름이 대상 파일("${expectedName}")과 다릅니다. "${expectedName}" 파일에 덮어쓸까요?`,
           okText: '덮어쓰기',
           isDanger: true,
-          onConfirm: () => applyUploads(mapped)
+          onConfirm: () => applyUploads(item)
         });
         return;
       }
-      await applyUploads(mapped);
+      await applyUploads(item);
+      return;
     }
 
-    function executeContextAction(action) {
-      const ctx = state.currentContextMenu;
-      closeContextMenu();
-      if (!ctx) return;
-      const { targetPath } = ctx;
-      switch (action) {
-        case 'new-note': createNewNote(targetPath, '무제'); break;
-        case 'new-folder': promptNewFolder(targetPath); break;
-        case 'new-base': createNewBase(targetPath, '무제'); break;
-        case 'upload-files': triggerFileUpload('folder', targetPath); break;
-        case 'rename-folder': promptRenameFolder(targetPath); break;
-        case 'move-folder': promptMoveFolder(targetPath); break;
-        case 'duplicate-folder': duplicateFolder(targetPath); break;
-        case 'delete-folder': deleteFolder(targetPath); break;
-        case 'open-file': openNote(targetPath); break;
-        case 'open-file-new-tab': openNote(targetPath, false, { newTab: true }); break;
-        case 'reveal-file': revealFileInExplorer(targetPath); break;
-        case 'replace-file': triggerFileUpload('replace', targetPath); break;
-        case 'rename-file': promptRenameFile(targetPath); break;
-        case 'move-file': promptMoveFile(targetPath); break;
-        case 'duplicate-file': duplicateFile(targetPath); break;
-        case 'delete-file': deleteFile(targetPath); break;
-        case 'copy-path': copyTextToClipboard(targetPath, '경로 복사'); break;
-        case 'copy-wikilink': {
-          const linkName = isMdFile(targetPath)
-            ? getNoteTitleFromPath(targetPath)
-            : getBaseName(targetPath);
-          copyTextToClipboard(`[[${linkName}]]`, '링크 복사');
-          break;
-        }
-        case 'expand-all':
-          getAllKnownFolders().forEach(f => state.expandedFolders.add(f));
-          renderFileTree();
-          break;
-        case 'collapse-all':
-          state.expandedFolders.clear();
-          renderFileTree();
-          break;
+    const folder = target.targetPath.replace(/^\/+|\/+$/g, '');
+    const mapped = files.map(file => ({
+      file,
+      destPath: folder ? `${folder}/${file.name}` : file.name
+    }));
+    const existing = new Set(getAllFilePaths());
+    const overwriteTargets = mapped.filter(m => existing.has(m.destPath));
+
+    if (overwriteTargets.length > 0) {
+      openConfirm({
+        title: '파일 덮어쓰기',
+        message: `이미 존재하는 파일(${overwriteTargets.map(m => getBaseName(m.destPath)).join(', ')})이 있습니다. 덮어쓸까요?`,
+        okText: '덮어쓰기',
+        isDanger: true,
+        onConfirm: () => applyUploads(mapped)
+      });
+      return;
+    }
+    await applyUploads(mapped);
+  }
+
+  function executeContextAction(action) {
+    const ctx = state.currentContextMenu;
+    closeContextMenu();
+    if (!ctx) return;
+    const { targetPath } = ctx;
+    switch (action) {
+      case 'new-note': createNewNote(targetPath, '무제'); break;
+      case 'new-folder': promptNewFolder(targetPath); break;
+      case 'new-base': createNewBase(targetPath, '무제'); break;
+      case 'upload-files': triggerFileUpload('folder', targetPath); break;
+      case 'rename-folder': promptRenameFolder(targetPath); break;
+      case 'move-folder': promptMoveFolder(targetPath); break;
+      case 'duplicate-folder': duplicateFolder(targetPath); break;
+      case 'delete-folder': deleteFolder(targetPath); break;
+      case 'open-file': openNote(targetPath); break;
+      case 'open-file-new-tab': openNote(targetPath, false, { newTab: true }); break;
+      case 'reveal-file': revealFileInExplorer(targetPath); break;
+      case 'replace-file': triggerFileUpload('replace', targetPath); break;
+      case 'rename-file': promptRenameFile(targetPath); break;
+      case 'move-file': promptMoveFile(targetPath); break;
+      case 'duplicate-file': duplicateFile(targetPath); break;
+      case 'delete-file': deleteFile(targetPath); break;
+      case 'copy-path': copyTextToClipboard(targetPath, '경로 복사'); break;
+      case 'copy-wikilink': {
+        const linkName = isMdFile(targetPath)
+          ? getNoteTitleFromPath(targetPath)
+          : getBaseName(targetPath);
+        copyTextToClipboard(`[[${linkName}]]`, '링크 복사');
+        break;
       }
+      case 'expand-all':
+        getAllKnownFolders().forEach(f => state.expandedFolders.add(f));
+        renderFileTree();
+        break;
+      case 'collapse-all':
+        state.expandedFolders.clear();
+        renderFileTree();
+        break;
     }
+  }
 
-    // ============================================================
-    // 9. 설정 및 세션 복원
-    // ============================================================
-    function loadJsonStorage(key) {
-      try {
-        const raw = localStorage.getItem(key);
-        return raw ? JSON.parse(raw) : null;
-      } catch {
-        return null;
+  // ============================================================
+  // 9. 설정 및 세션 복원
+  // ============================================================
+  function loadJsonStorage(key) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  const loadSavedConfig = () => loadJsonStorage(STORAGE_KEY);
+  const loadAppSettings = () => loadJsonStorage(APP_SETTINGS_KEY);
+  const loadLastScreen = () => loadJsonStorage(LAST_SCREEN_KEY);
+
+  function saveConfigToStorage(cfg) {
+    const gitOnly = { token: cfg.token, repo: cfg.repo, branch: cfg.branch };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(gitOnly));
+  }
+
+  function saveAppSettings() {
+    localStorage.setItem(APP_SETTINGS_KEY, JSON.stringify(state.settings));
+  }
+
+  function saveLastScreen() {
+    try {
+      if (!state.tabs.length) {
+        localStorage.removeItem(LAST_SCREEN_KEY);
+        return;
       }
+      const tabsPayload = state.tabs.map(t => ({
+        path: t.path,
+        ...(t.path && isBaseFile(t.path) ? { viewIndex: getBaseViewState(t.path).viewIndex || 0 } : {})
+      }));
+      const activeIdx = state.tabs.findIndex(t => t.id === state.activeTabId);
+      const payload = {
+        scope: getVaultScope(),
+        path: state.activePath,
+        tabs: tabsPayload,
+        activeIndex: activeIdx >= 0 ? activeIdx : 0
+      };
+      if (state.activePath && isBaseFile(state.activePath)) {
+        payload.viewIndex = getBaseViewState(state.activePath).viewIndex || 0;
+      }
+      localStorage.setItem(LAST_SCREEN_KEY, JSON.stringify(payload));
+    } catch { }
+  }
+
+  async function restoreLastScreen() {
+    const last = loadLastScreen();
+    if (!last || last.scope !== getVaultScope()) return;
+    const isValidPath = (p) => p && !isHtmlFile(p) && (
+      state.mdFiles.includes(p) || state.baseFiles.includes(p) || state.otherFiles.includes(p)
+    );
+    if (Array.isArray(last.tabs) && last.tabs.length > 0) {
+      const validTabs = last.tabs.filter(t => t.path === null || isValidPath(t.path));
+      if (validTabs.length === 0) return;
+      state.tabs = validTabs.map(t => {
+        const obj = createTabObject(t.path);
+        if (!t.path) {
+          obj.history = [{ type: 'home' }];
+          obj.historyIndex = 0;
+        } else if (isBaseFile(t.path) && Number.isInteger(t.viewIndex)) {
+          getBaseViewState(t.path).viewIndex = t.viewIndex;
+        }
+        return obj;
+      });
+      const safeIdx = Math.max(0, Math.min(Number(last.activeIndex) || 0, state.tabs.length - 1));
+      const activeTab = state.tabs[safeIdx];
+      state.activeTabId = activeTab.id;
+      syncNavPointersFromTab(activeTab);
+      if (!activeTab.path) {
+        showEmptyTabView();
+        if (state.useBrowserHistory) {
+          history.replaceState({ gvEpoch: state.navEpoch, gvTabId: activeTab.id, gvNavIndex: 0 }, '');
+        }
+        return;
+      }
+      await openNote(activeTab.path, false, {
+        fromTabSwitch: true,
+        restore: true,
+        ...(isBaseFile(activeTab.path) ? { viewIndex: getBaseViewState(activeTab.path).viewIndex || 0 } : {})
+      });
+      return;
+    }
+    if (!isValidPath(last.path)) return;
+    await openNote(last.path, false, {
+      restore: true,
+      ...(Number.isInteger(last.viewIndex) ? { viewIndex: last.viewIndex } : {})
+    });
+  }
+
+  function applyTheme(theme) {
+    const isDark = theme !== 'light';
+    els.html.classList.toggle('dark', isDark);
+    if (els.btnThemeToggle) {
+      const nextLabel = isDark ? '라이트 모드로 전환' : '다크 모드로 전환';
+      els.btnThemeToggle.title = nextLabel;
+      els.btnThemeToggle.setAttribute('aria-label', nextLabel);
+      els.btnThemeToggle.innerHTML = svgIcon(isDark
+        ? '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>'
+        : '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>');
+    }
+    els.metaThemeColor?.setAttribute('content', isDark ? '#111111' : '#ffffff');
+  }
+
+  async function loadAppVersion() {
+    const el = els.appVersionLabel;
+    if (!el) return;
+    const formatCommitTime = (iso) => {
+      if (!iso) return '';
+      const d = new Date(iso);
+      return Number.isNaN(d.getTime()) ? '' : formatTemplaterDate('MM-DD HH:mm', d);
+    };
+
+    // 1) 로컬 개발 환경 (Live Server 등)
+    const host = location.hostname;
+    if (host === 'localhost' || host === '127.0.0.1' || location.protocol === 'file:') {
+      el.textContent = 'local · dev';
+      el.title = '로컬 개발 환경';
+      return;
     }
 
-    const loadSavedConfig = () => loadJsonStorage(STORAGE_KEY);
-    const loadAppSettings = () => loadJsonStorage(APP_SETTINGS_KEY);
-    const loadLastScreen = () => loadJsonStorage(LAST_SCREEN_KEY);
-
-    function saveConfigToStorage(cfg) {
-      const gitOnly = { token: cfg.token, repo: cfg.repo, branch: cfg.branch };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(gitOnly));
-    }
-
-    function saveAppSettings() {
-      localStorage.setItem(APP_SETTINGS_KEY, JSON.stringify(state.settings));
-    }
-
-    function saveLastScreen() {
+    // 2) GitHub Pages 배포 시 최신 커밋 자동 조회
+    if (host.endsWith('.github.io')) {
+      const owner = host.replace(/\.github\.io$/, '');
+      const repo = location.pathname.split('/').filter(Boolean)[0] || `${owner}.github.io`;
       try {
-        if (!state.tabs.length) {
-          localStorage.removeItem(LAST_SCREEN_KEY);
-          return;
+        const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/commits?per_page=1`, { cache: 'no-store' });
+        if (res.ok) {
+          const [latest] = await res.json();
+          if (latest?.sha) {
+            const time = formatCommitTime(latest.commit?.committer?.date);
+            el.textContent = time || 'unknown';
+            el.title = [time, latest.commit?.message?.split('\n')[0]].filter(Boolean).join(' | ');
+            return;
+          }
         }
-        const tabsPayload = state.tabs.map(t => ({
-          path: t.path,
-          ...(t.path && isBaseFile(t.path) ? { viewIndex: getBaseViewState(t.path).viewIndex || 0 } : {})
-        }));
-        const activeIdx = state.tabs.findIndex(t => t.id === state.activeTabId);
-        const payload = {
-          scope: getVaultScope(),
-          path: state.activePath,
-          tabs: tabsPayload,
-          activeIndex: activeIdx >= 0 ? activeIdx : 0
-        };
-        if (state.activePath && isBaseFile(state.activePath)) {
-          payload.viewIndex = getBaseViewState(state.activePath).viewIndex || 0;
-        }
-        localStorage.setItem(LAST_SCREEN_KEY, JSON.stringify(payload));
       } catch { }
     }
 
-    async function restoreLastScreen() {
-      const last = loadLastScreen();
-      if (!last || last.scope !== getVaultScope()) return;
-      const isValidPath = (p) => p && !isHtmlFile(p) && (
-        state.mdFiles.includes(p) || state.baseFiles.includes(p) || state.otherFiles.includes(p)
-      );
-      if (Array.isArray(last.tabs) && last.tabs.length > 0) {
-        const validTabs = last.tabs.filter(t => t.path === null || isValidPath(t.path));
-        if (validTabs.length === 0) return;
-        state.tabs = validTabs.map(t => {
-          const obj = createTabObject(t.path);
-          if (!t.path) {
-            obj.history = [{ type: 'home' }];
-            obj.historyIndex = 0;
-          } else if (isBaseFile(t.path) && Number.isInteger(t.viewIndex)) {
-            getBaseViewState(t.path).viewIndex = t.viewIndex;
-          }
-          return obj;
-        });
-        const safeIdx = Math.max(0, Math.min(Number(last.activeIndex) || 0, state.tabs.length - 1));
-        const activeTab = state.tabs[safeIdx];
-        state.activeTabId = activeTab.id;
+    el.textContent = 'unknown';
+    el.title = '버전 정보를 불러오지 못했습니다.';
+  }
+
+  function openSettingsModal() {
+    els.inputToken.value = state.config.token || '';
+    els.inputRepo.value = state.config.repo || DEFAULT_REPO;
+    els.inputBranch.value = state.config.branch || 'main';
+    els.inputTemplateFolder.value = state.settings.templateFolder ?? DEFAULT_TEMPLATE_FOLDER;
+    els.testResultBox.classList.add('hidden');
+    setModalOpen(els.settingsModal, true);
+  }
+
+  function closeSettingsModal() {
+    setModalOpen(els.settingsModal, false);
+  }
+
+  // ============================================================
+  // 10. 이벤트 바인딩
+  // ============================================================
+  // 좌측 상단 아이콘 / 메인 타이틀 클릭 시 초기 화면(문서 미선택 상태)으로 이동
+  function goHome(options = {}) {
+    const tab = getActiveTab();
+    if (!tab) {
+      openNewEmptyTab({ replaceHistory: Boolean(options.fromHistory) });
+      return;
+    }
+    if (!state.activePath && tab.path === null) {
+      closeDrawer();
+      renderTabBar();
+      return;
+    }
+    syncActiveTabState();
+    tab.path = null;
+    tab.lastActiveAt = Date.now();
+    if (!options.fromHistory) {
+      pushNavHistory({ type: 'home' });
+    }
+    showEmptyTabView();
+  }
+
+  els.btnGoHome?.addEventListener('click', () => goHome());
+
+  // 멀티 탭 바 제어 (좌클릭 전환 / × 닫기 / 휠 클릭 닫기)
+  els.btnNewTab?.addEventListener('click', () => openNewEmptyTab());
+  els.tabBar?.addEventListener('click', (e) => {
+    const closeBtn = e.target.closest('button[data-tab-close]');
+    if (closeBtn) {
+      e.stopPropagation();
+      closeTab(closeBtn.dataset.tabClose);
+      return;
+    }
+    const tabEl = e.target.closest('[data-tab-id]');
+    if (tabEl) activateTab(tabEl.dataset.tabId);
+  });
+  els.tabBar?.addEventListener('mousedown', (e) => {
+    if (e.button === 1 && e.target.closest('[data-tab-id]')) e.preventDefault();
+  });
+  els.tabBar?.addEventListener('auxclick', (e) => {
+    if (e.button !== 1) return;
+    const tabEl = e.target.closest('[data-tab-id]');
+    if (!tabEl) return;
+    e.preventDefault();
+    closeTab(tabEl.dataset.tabId);
+  });
+
+  // 드로어
+  els.btnOpenDrawer.addEventListener('click', openDrawer);
+  els.drawerBackdrop.addEventListener('click', closeDrawer);
+  els.btnFileMenu.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!state.activePath) return;
+    if (!els.contextMenu.classList.contains('hidden')) {
+      closeContextMenu();
+      return;
+    }
+    const rect = els.btnFileMenu.getBoundingClientRect();
+    openContextMenu(rect.right - 190, rect.bottom + 6, 'file', state.activePath);
+  });
+  els.btnClosePropDrawer?.addEventListener('click', closePropDrawer);
+  els.propDrawerBackdrop?.addEventListener('click', closePropDrawer);
+  els.btnToggleFrontmatter.addEventListener('click', () => {
+    state.frontmatterCollapsed = !state.frontmatterCollapsed;
+    applyFrontmatterCollapse();
+  });
+  els.btnOpenPropDrawer.addEventListener('click', openPropDrawer);
+
+  // 뒤로가기 / 앞으로가기 버튼 및 브라우저 히스토리 연동
+  els.btnNavBack.addEventListener('click', () => navigateHistory(-1));
+  els.btnNavForward.addEventListener('click', () => navigateHistory(1));
+  // 마우스 측면 버튼(3: 뒤로, 4: 앞으로)으로 탭 히스토리 이동
+  const getMouseNavDelta = (e) => (e.button === 3 ? -1 : e.button === 4 ? 1 : 0);
+  window.addEventListener('mousedown', (e) => {
+    if (getMouseNavDelta(e)) e.preventDefault();
+  }, true);
+  window.addEventListener('mouseup', (e) => {
+    const delta = getMouseNavDelta(e);
+    if (!delta) return;
+    e.preventDefault();
+    navigateHistory(delta);
+  }, true);
+  window.addEventListener('auxclick', (e) => {
+    if (getMouseNavDelta(e)) e.preventDefault();
+  }, true);
+  window.addEventListener('popstate', (e) => {
+    if (state.ignoreNextPopstate) {
+      state.ignoreNextPopstate = false;
+      return;
+    }
+    if (els.htmlPreviewModal && !els.htmlPreviewModal.classList.contains('hidden')) {
+      closeHtmlPreview();
+      state.ignoreNextPopstate = true;
+      history.forward();
+      return;
+    }
+    if (els.drawerBackdrop && !els.drawerBackdrop.classList.contains('hidden')) {
+      closeDrawer();
+      state.ignoreNextPopstate = true;
+      history.forward();
+      return;
+    }
+    if (!state.useBrowserHistory) return;
+    if (e.state?.gvEpoch !== state.navEpoch) return;
+    const activeTab = getActiveTab();
+    if (activeTab && e.state?.gvTabId !== activeTab.id) {
+      if (activeTab.historyIndex > 0) {
+        activeTab.historyIndex -= 1;
         syncNavPointersFromTab(activeTab);
-        if (!activeTab.path) {
-          showEmptyTabView();
-          if (state.useBrowserHistory) {
-            history.replaceState({ gvEpoch: state.navEpoch, gvTabId: activeTab.id, gvNavIndex: 0 }, '');
-          }
-          return;
-        }
-        await openNote(activeTab.path, false, {
-          fromTabSwitch: true,
-          restore: true,
-          ...(isBaseFile(activeTab.path) ? { viewIndex: getBaseViewState(activeTab.path).viewIndex || 0 } : {})
-        });
-        return;
+        history.replaceState(
+          { gvEpoch: state.navEpoch, gvTabId: activeTab.id, gvNavIndex: activeTab.historyIndex },
+          ''
+        );
+        openHistoryEntry(activeTab.history[activeTab.historyIndex]);
+      } else {
+        history.replaceState(
+          { gvEpoch: state.navEpoch, gvTabId: activeTab.id, gvNavIndex: activeTab.historyIndex },
+          ''
+        );
       }
-      if (!isValidPath(last.path)) return;
-      await openNote(last.path, false, {
-        restore: true,
-        ...(Number.isInteger(last.viewIndex) ? { viewIndex: last.viewIndex } : {})
+      return;
+    }
+    const idx = e.state?.gvNavIndex;
+    const tab = (e.state?.gvTabId && state.tabs.find(t => t.id === e.state.gvTabId)) || activeTab;
+    if (!tab || typeof idx !== 'number') return;
+    if (idx < 0 || idx >= tab.history.length) {
+      tab.historyIndex = -1;
+      state.activeTabId = tab.id;
+      syncNavPointersFromTab(tab);
+      goHome({ fromHistory: true });
+      return;
+    }
+
+    state.activeTabId = tab.id;
+    tab.historyIndex = idx;
+    syncNavPointersFromTab(tab);
+    openHistoryEntry(tab.history[idx]);
+  });
+
+  // 테마 전환
+  els.btnThemeToggle.addEventListener('click', () => {
+    const isDark = !els.html.classList.contains('dark');
+    state.settings.theme = isDark ? 'dark' : 'light';
+    applyTheme(state.settings.theme);
+    saveAppSettings();
+  });
+
+  // 사이드바 툴바: 새 노트 / 새 베이스 / 템플릿
+  els.btnSidebarNewNote?.addEventListener('click', () => createNewNote('', '무제'));
+  els.btnSidebarNewBase?.addEventListener('click', () => createNewBase('', '무제'));
+  els.btnSidebarTemplate?.addEventListener('click', () => openTemplatePickerModal());
+
+  // 템플릿 선택 모달 제어
+  els.btnCloseTemplatePicker?.addEventListener('click', closeTemplatePickerModal);
+  els.templatePickerModal?.addEventListener('click', (e) => {
+    if (e.target === els.templatePickerModal) {
+      closeTemplatePickerModal();
+      return;
+    }
+    const btn = e.target.closest('button[data-pick-template-id]');
+    if (!btn) return;
+    const tplId = btn.dataset.pickTemplateId;
+    const tplBody = tplId.startsWith('vault:')
+      ? (getEffectiveNoteRecord(tplId.slice(6))?.content ?? null)
+      : (BUILTIN_TEMPLATES.find(t => t.id === tplId)?.body ?? null);
+    closeTemplatePickerModal();
+    if (tplBody !== null) createNewNote('', '무제', tplBody);
+  });
+
+  // 뷰 모드 전환
+  const setViewMode = (mode) => {
+    if (isReadOnlyMobile()) return;
+    state.viewMode = mode;
+    state.settings.viewMode = mode;
+    const curTab = getActiveTab();
+    if (curTab) curTab.viewMode = mode;
+    saveAppSettings();
+    applyViewMode();
+  };
+  els.btnSplitView?.addEventListener('click', () => {
+    setViewMode(state.viewMode === 'split' ? 'preview' : 'split');
+  });
+  els.btnToggleViewMode?.addEventListener('click', () => {
+    setViewMode(state.viewMode === 'preview' ? 'edit' : 'preview');
+  });
+
+  // 해상도 축소 시 분할 뷰 자동 전환 (1024px 미만)
+  const splitMediaQuery = window.matchMedia('(min-width: 1024px)');
+  const syncResponsiveViewMode = () => {
+    if (isReadOnlyMobile()) {
+      applyMobileReadOnlyState();
+      return;
+    }
+    if (!splitMediaQuery.matches && state.viewMode === 'split') {
+      state.viewMode = 'preview';
+      applyViewMode();
+    }
+  };
+  const onMediaChange = (mq, fn) =>
+    typeof mq.addEventListener === 'function' ? mq.addEventListener('change', fn) : window.addEventListener('resize', fn);
+  onMediaChange(splitMediaQuery, syncResponsiveViewMode);
+
+  // 모바일 읽기 전용 <-> 데스크톱 전환 반영
+  const handleMobileModeChange = () => {
+    if (!isReadOnlyMobile()) {
+      state.viewMode = (window.innerWidth < 1024 && state.settings.viewMode === 'split')
+        ? 'preview'
+        : (state.settings.viewMode || 'split');
+    }
+    applyMobileReadOnlyState();
+    if (state.activePath && isMdFile(state.activePath)) {
+      refreshActiveFrontmatter();
+    }
+  };
+  onMediaChange(mobileReadOnlyQuery, handleMobileModeChange);
+
+  // 에디터 입력 & 단축키 (Ctrl + S)
+  // ============================================================
+  // 10-1. 에디터 자동완성 ([[위키링크]], ![[임베드]], #태그)
+  // ============================================================
+  function closeEditorAutocomplete() {
+    if (!state.editorAC.active && els.editorAutocomplete.classList.contains('hidden')) return;
+    state.editorAC = { active: false, type: null, start: 0, end: 0, hasClosing: false, items: [], selectedIndex: 0 };
+    els.editorAutocomplete.classList.add('hidden');
+    els.editorAutocomplete.innerHTML = '';
+  }
+
+  function getEditorCaretCoords(textarea, position) {
+    const style = window.getComputedStyle(textarea);
+    const mirror = document.createElement('div');
+    const props = [
+      'boxSizing', 'width', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+      'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
+      'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'letterSpacing',
+      'lineHeight', 'textTransform', 'wordSpacing', 'tabSize'
+    ];
+    mirror.style.position = 'fixed';
+    mirror.style.visibility = 'hidden';
+    mirror.style.whiteSpace = 'pre-wrap';
+    mirror.style.overflowWrap = 'break-word';
+    mirror.style.top = '-9999px';
+    mirror.style.left = '-9999px';
+    for (const p of props) mirror.style[p] = style[p];
+
+    mirror.textContent = textarea.value.slice(0, position);
+    const marker = document.createElement('span');
+    marker.textContent = textarea.value.slice(position, position + 1) || '\u200b';
+    mirror.appendChild(marker);
+    document.body.appendChild(mirror);
+
+    const taRect = textarea.getBoundingClientRect();
+    const markerRect = marker.getBoundingClientRect();
+    const mirrorRect = mirror.getBoundingClientRect();
+    const lineHeight = parseFloat(style.lineHeight) || (parseFloat(style.fontSize) * 1.6);
+    const left = taRect.left + (markerRect.left - mirrorRect.left) - textarea.scrollLeft;
+    const top = taRect.top + (markerRect.top - mirrorRect.top) - textarea.scrollTop;
+    mirror.remove();
+    return { left, top, lineHeight };
+  }
+
+  function getAllVaultTags() {
+    const tagSet = new Set();
+    for (const path of state.mdFiles) {
+      if (state.pendingChanges[path]?.type === 'delete') continue;
+      const rec = getEffectiveNoteRecord(path);
+      if (rec?.tags) rec.tags.forEach(t => tagSet.add(t));
+    }
+    return [...tagSet].sort((a, b) => koCollator.compare(a, b));
+  }
+
+  function getAutocompleteCandidates(type, query) {
+    const q = String(query || '').normalize('NFC').trim().toLowerCase();
+    const scoreMatch = (label, sub) => {
+      if (!q) return 1;
+      const l = label.normalize('NFC').toLowerCase();
+      const s = (sub || '').normalize('NFC').toLowerCase();
+      if (l.startsWith(q)) return 3;
+      if (l.includes(q)) return 2;
+      if (s.includes(q)) return 1;
+      return 0;
+    };
+
+    if (type === 'tag') {
+      return getAllVaultTags()
+        .map(tag => ({ tag, score: scoreMatch(tag, '') }))
+        .filter(x => x.score > 0)
+        .sort((a, b) => b.score - a.score || koCollator.compare(a.tag, b.tag))
+        .slice(0, 12)
+        .map(({ tag }) => ({
+          icon: '#',
+          label: tag,
+          sub: '',
+          insertText: tag
+        }));
+    }
+
+    const pool = type === 'embed'
+      ? [...state.otherFiles, ...state.mdFiles, ...state.baseFiles]
+      : [...state.mdFiles, ...state.baseFiles, ...state.otherFiles];
+
+    const titleCount = new Map();
+    for (const p of pool) {
+      if (isHiddenExplorerFile(p) || state.pendingChanges[p]?.type === 'delete') continue;
+      const key = (isMdFile(p) ? getNoteTitleFromPath(p) : getBaseName(p))
+        .normalize('NFC').toLowerCase();
+      titleCount.set(key, (titleCount.get(key) || 0) + 1);
+    }
+
+    const ranked = [];
+    for (const p of pool) {
+      if (isHiddenExplorerFile(p) || state.pendingChanges[p]?.type === 'delete') continue;
+      const isMd = isMdFile(p);
+      const label = getDisplayTitle(p);
+      const folder = getFolderFromPath(p);
+      const score = scoreMatch(label, p);
+      if (score === 0) continue;
+
+      const dupKey = (isMd ? getNoteTitleFromPath(p) : getBaseName(p)).normalize('NFC').toLowerCase();
+      const hasDup = (titleCount.get(dupKey) || 0) > 1;
+      const insertText = isMd
+        ? (hasDup ? p.replace(/\.md$/i, '') : getNoteTitleFromPath(p))
+        : (hasDup ? p : getBaseName(p));
+      ranked.push({
+        score,
+        label,
+        icon: getTabIcon(p),
+        sub: folder,
+        insertText
       });
     }
+    return ranked
+      .sort((a, b) => b.score - a.score || koCollator.compare(a.label, b.label))
+      .slice(0, 12);
+  }
 
-    function applyTheme(theme) {
-      const isDark = theme !== 'light';
-      els.html.classList.toggle('dark', isDark);
-      if (els.btnThemeToggle) {
-        const nextLabel = isDark ? '라이트 모드로 전환' : '다크 모드로 전환';
-        els.btnThemeToggle.title = nextLabel;
-        els.btnThemeToggle.setAttribute('aria-label', nextLabel);
-        els.btnThemeToggle.innerHTML = svgIcon(isDark
-          ? '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>'
-          : '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>');
-      }
-      els.metaThemeColor?.setAttribute('content', isDark ? '#111111' : '#ffffff');
+  function positionEditorAutocomplete() {
+    const acEl = els.editorAutocomplete;
+    const caret = getEditorCaretCoords(els.markdownEditor, state.editorAC.end);
+    const rect = acEl.getBoundingClientRect();
+    const left = Math.max(8, Math.min(caret.left, window.innerWidth - rect.width - 8));
+    let top = caret.top + caret.lineHeight + 4;
+    if (top + rect.height > window.innerHeight - 8) {
+      top = Math.max(8, caret.top - rect.height - 4);
     }
+    acEl.style.left = `${left}px`;
+    acEl.style.top = `${top}px`;
+  }
 
-    async function loadAppVersion() {
-      const el = els.appVersionLabel;
-      if (!el) return;
-      const formatCommitTime = (iso) => {
-        if (!iso) return '';
-        const d = new Date(iso);
-        return Number.isNaN(d.getTime()) ? '' : formatTemplaterDate('MM-DD HH:mm', d);
-      };
-
-      // 1) 로컬 개발 환경 (Live Server 등)
-      const host = location.hostname;
-      if (host === 'localhost' || host === '127.0.0.1' || location.protocol === 'file:') {
-        el.textContent = 'local · dev';
-        el.title = '로컬 개발 환경';
-        return;
-      }
-
-      // 2) GitHub Pages 배포 시 최신 커밋 자동 조회
-      if (host.endsWith('.github.io')) {
-        const owner = host.replace(/\.github\.io$/, '');
-        const repo = location.pathname.split('/').filter(Boolean)[0] || `${owner}.github.io`;
-        try {
-          const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/commits?per_page=1`, { cache: 'no-store' });
-          if (res.ok) {
-            const [latest] = await res.json();
-            if (latest?.sha) {
-              const time = formatCommitTime(latest.commit?.committer?.date);
-              el.textContent = time || 'unknown';
-              el.title = [time, latest.commit?.message?.split('\n')[0]].filter(Boolean).join(' | ');
-              return;
-            }
-          }
-        } catch { }
-      }
-
-      el.textContent = 'unknown';
-      el.title = '버전 정보를 불러오지 못했습니다.';
+  function renderEditorAutocomplete() {
+    const ac = state.editorAC;
+    if (!ac.active || ac.items.length === 0) {
+      closeEditorAutocomplete();
+      return;
     }
-
-    function openSettingsModal() {
-      els.inputToken.value = state.config.token || '';
-      els.inputRepo.value = state.config.repo || DEFAULT_REPO;
-      els.inputBranch.value = state.config.branch || 'main';
-      els.inputTemplateFolder.value = state.settings.templateFolder ?? DEFAULT_TEMPLATE_FOLDER;
-      els.testResultBox.classList.add('hidden');
-      setModalOpen(els.settingsModal, true);
-    }
-
-    function closeSettingsModal() {
-      setModalOpen(els.settingsModal, false);
-    }
-
-    // ============================================================
-    // 10. 이벤트 바인딩
-    // ============================================================
-    // 좌측 상단 아이콘 / 메인 타이틀 클릭 시 초기 화면(문서 미선택 상태)으로 이동
-    function goHome(options = {}) {
-      const tab = getActiveTab();
-      if (!tab) {
-        openNewEmptyTab({ replaceHistory: Boolean(options.fromHistory) });
-        return;
-      }
-      if (!state.activePath && tab.path === null) {
-        closeDrawer();
-        renderTabBar();
-        return;
-      }
-      syncActiveTabState();
-      tab.path = null;
-      tab.lastActiveAt = Date.now();
-      if (!options.fromHistory) {
-        pushNavHistory({ type: 'home' });
-      }
-      showEmptyTabView();
-    }
-
-    els.btnGoHome?.addEventListener('click', () => goHome());
-
-    // 멀티 탭 바 제어 (좌클릭 전환 / × 닫기 / 휠 클릭 닫기)
-    els.btnNewTab?.addEventListener('click', () => openNewEmptyTab());
-    els.tabBar?.addEventListener('click', (e) => {
-      const closeBtn = e.target.closest('button[data-tab-close]');
-      if (closeBtn) {
-        e.stopPropagation();
-        closeTab(closeBtn.dataset.tabClose);
-        return;
-      }
-      const tabEl = e.target.closest('[data-tab-id]');
-      if (tabEl) activateTab(tabEl.dataset.tabId);
-    });
-    els.tabBar?.addEventListener('mousedown', (e) => {
-      if (e.button === 1 && e.target.closest('[data-tab-id]')) e.preventDefault();
-    });
-    els.tabBar?.addEventListener('auxclick', (e) => {
-      if (e.button !== 1) return;
-      const tabEl = e.target.closest('[data-tab-id]');
-      if (!tabEl) return;
-      e.preventDefault();
-      closeTab(tabEl.dataset.tabId);
-    });
-
-    // 드로어
-    els.btnOpenDrawer.addEventListener('click', openDrawer);
-    els.drawerBackdrop.addEventListener('click', closeDrawer);
-    els.btnFileMenu.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (!state.activePath) return;
-      if (!els.contextMenu.classList.contains('hidden')) {
-        closeContextMenu();
-        return;
-      }
-      const rect = els.btnFileMenu.getBoundingClientRect();
-      openContextMenu(rect.right - 190, rect.bottom + 6, 'file', state.activePath);
-    });
-    els.btnClosePropDrawer?.addEventListener('click', closePropDrawer);
-    els.propDrawerBackdrop?.addEventListener('click', closePropDrawer);
-    els.btnToggleFrontmatter.addEventListener('click', () => {
-      state.frontmatterCollapsed = !state.frontmatterCollapsed;
-      applyFrontmatterCollapse();
-    });
-    els.btnOpenPropDrawer.addEventListener('click', openPropDrawer);
-
-    // 뒤로가기 / 앞으로가기 버튼 및 브라우저 히스토리 연동
-    els.btnNavBack.addEventListener('click', () => navigateHistory(-1));
-    els.btnNavForward.addEventListener('click', () => navigateHistory(1));
-    // 마우스 측면 버튼(3: 뒤로, 4: 앞으로)으로 탭 히스토리 이동
-    const getMouseNavDelta = (e) => (e.button === 3 ? -1 : e.button === 4 ? 1 : 0);
-    window.addEventListener('mousedown', (e) => {
-      if (getMouseNavDelta(e)) e.preventDefault();
-    }, true);
-    window.addEventListener('mouseup', (e) => {
-      const delta = getMouseNavDelta(e);
-      if (!delta) return;
-      e.preventDefault();
-      navigateHistory(delta);
-    }, true);
-    window.addEventListener('auxclick', (e) => {
-      if (getMouseNavDelta(e)) e.preventDefault();
-    }, true);
-    window.addEventListener('popstate', (e) => {
-      if (state.ignoreNextPopstate) {
-        state.ignoreNextPopstate = false;
-        return;
-      }
-      if (els.htmlPreviewModal && !els.htmlPreviewModal.classList.contains('hidden')) {
-        closeHtmlPreview();
-        state.ignoreNextPopstate = true;
-        history.forward();
-        return;
-      }
-      if (els.drawerBackdrop && !els.drawerBackdrop.classList.contains('hidden')) {
-        closeDrawer();
-        state.ignoreNextPopstate = true;
-        history.forward();
-        return;
-      }
-      if (!state.useBrowserHistory) return;
-      if (e.state?.gvEpoch !== state.navEpoch) return;
-      const activeTab = getActiveTab();
-      if (activeTab && e.state?.gvTabId !== activeTab.id) {
-        if (activeTab.historyIndex > 0) {
-          activeTab.historyIndex -= 1;
-          syncNavPointersFromTab(activeTab);
-          history.replaceState(
-            { gvEpoch: state.navEpoch, gvTabId: activeTab.id, gvNavIndex: activeTab.historyIndex },
-            ''
-          );
-          openHistoryEntry(activeTab.history[activeTab.historyIndex]);
-        } else {
-          history.replaceState(
-            { gvEpoch: state.navEpoch, gvTabId: activeTab.id, gvNavIndex: activeTab.historyIndex },
-            ''
-          );
-        }
-        return;
-      }
-      const idx = e.state?.gvNavIndex;
-      const tab = (e.state?.gvTabId && state.tabs.find(t => t.id === e.state.gvTabId)) || activeTab;
-      if (!tab || typeof idx !== 'number') return;
-      if (idx < 0 || idx >= tab.history.length) {
-        tab.historyIndex = -1;
-        state.activeTabId = tab.id;
-        syncNavPointersFromTab(tab);
-        goHome({ fromHistory: true });
-        return;
-      }
-
-      state.activeTabId = tab.id;
-      tab.historyIndex = idx;
-      syncNavPointersFromTab(tab);
-      openHistoryEntry(tab.history[idx]);
-    });
-
-    // 테마 전환
-    els.btnThemeToggle.addEventListener('click', () => {
-      const isDark = !els.html.classList.contains('dark');
-      state.settings.theme = isDark ? 'dark' : 'light';
-      applyTheme(state.settings.theme);
-      saveAppSettings();
-    });
-
-    // 사이드바 툴바: 새 노트 / 새 베이스 / 템플릿
-    els.btnSidebarNewNote?.addEventListener('click', () => createNewNote('', '무제'));
-    els.btnSidebarNewBase?.addEventListener('click', () => createNewBase('', '무제'));
-    els.btnSidebarTemplate?.addEventListener('click', () => openTemplatePickerModal());
-
-    // 템플릿 선택 모달 제어
-    els.btnCloseTemplatePicker?.addEventListener('click', closeTemplatePickerModal);
-    els.templatePickerModal?.addEventListener('click', (e) => {
-      if (e.target === els.templatePickerModal) {
-        closeTemplatePickerModal();
-        return;
-      }
-      const btn = e.target.closest('button[data-pick-template-id]');
-      if (!btn) return;
-      const tplId = btn.dataset.pickTemplateId;
-      const tplBody = tplId.startsWith('vault:')
-        ? (getEffectiveNoteRecord(tplId.slice(6))?.content ?? null)
-        : (BUILTIN_TEMPLATES.find(t => t.id === tplId)?.body ?? null);
-      closeTemplatePickerModal();
-      if (tplBody !== null) createNewNote('', '무제', tplBody);
-    });
-
-    // 뷰 모드 전환
-    const setViewMode = (mode) => {
-      if (isReadOnlyMobile()) return;
-      state.viewMode = mode;
-      state.settings.viewMode = mode;
-      const curTab = getActiveTab();
-      if (curTab) curTab.viewMode = mode;
-      saveAppSettings();
-      applyViewMode();
-    };
-    els.btnSplitView?.addEventListener('click', () => {
-      setViewMode(state.viewMode === 'split' ? 'preview' : 'split');
-    });
-    els.btnToggleViewMode?.addEventListener('click', () => {
-      setViewMode(state.viewMode === 'preview' ? 'edit' : 'preview');
-    });
-
-    // 해상도 축소 시 분할 뷰 자동 전환 (1024px 미만)
-    const splitMediaQuery = window.matchMedia('(min-width: 1024px)');
-    const syncResponsiveViewMode = () => {
-      if (isReadOnlyMobile()) {
-        applyMobileReadOnlyState();
-        return;
-      }
-      if (!splitMediaQuery.matches && state.viewMode === 'split') {
-        state.viewMode = 'preview';
-        applyViewMode();
-      }
-    };
-    const onMediaChange = (mq, fn) =>
-      typeof mq.addEventListener === 'function' ? mq.addEventListener('change', fn) : window.addEventListener('resize', fn);
-    onMediaChange(splitMediaQuery, syncResponsiveViewMode);
-
-    // 모바일 읽기 전용 <-> 데스크톱 전환 반영
-    const handleMobileModeChange = () => {
-      if (!isReadOnlyMobile()) {
-        state.viewMode = (window.innerWidth < 1024 && state.settings.viewMode === 'split')
-          ? 'preview'
-          : (state.settings.viewMode || 'split');
-      }
-      applyMobileReadOnlyState();
-      if (state.activePath && isMdFile(state.activePath)) {
-        refreshActiveFrontmatter();
-      }
-    };
-    onMediaChange(mobileReadOnlyQuery, handleMobileModeChange);
-
-    // 에디터 입력 & 단축키 (Ctrl + S)
-    // ============================================================
-    // 10-1. 에디터 자동완성 ([[위키링크]], ![[임베드]], #태그)
-    // ============================================================
-    function closeEditorAutocomplete() {
-      if (!state.editorAC.active && els.editorAutocomplete.classList.contains('hidden')) return;
-      state.editorAC = { active: false, type: null, start: 0, end: 0, hasClosing: false, items: [], selectedIndex: 0 };
-      els.editorAutocomplete.classList.add('hidden');
-      els.editorAutocomplete.innerHTML = '';
-    }
-
-    function getEditorCaretCoords(textarea, position) {
-      const style = window.getComputedStyle(textarea);
-      const mirror = document.createElement('div');
-      const props = [
-        'boxSizing', 'width', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
-        'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
-        'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'letterSpacing',
-        'lineHeight', 'textTransform', 'wordSpacing', 'tabSize'
-      ];
-      mirror.style.position = 'fixed';
-      mirror.style.visibility = 'hidden';
-      mirror.style.whiteSpace = 'pre-wrap';
-      mirror.style.overflowWrap = 'break-word';
-      mirror.style.top = '-9999px';
-      mirror.style.left = '-9999px';
-      for (const p of props) mirror.style[p] = style[p];
-
-      mirror.textContent = textarea.value.slice(0, position);
-      const marker = document.createElement('span');
-      marker.textContent = textarea.value.slice(position, position + 1) || '\u200b';
-      mirror.appendChild(marker);
-      document.body.appendChild(mirror);
-
-      const taRect = textarea.getBoundingClientRect();
-      const markerRect = marker.getBoundingClientRect();
-      const mirrorRect = mirror.getBoundingClientRect();
-      const lineHeight = parseFloat(style.lineHeight) || (parseFloat(style.fontSize) * 1.6);
-      const left = taRect.left + (markerRect.left - mirrorRect.left) - textarea.scrollLeft;
-      const top = taRect.top + (markerRect.top - mirrorRect.top) - textarea.scrollTop;
-      mirror.remove();
-      return { left, top, lineHeight };
-    }
-
-    function getAllVaultTags() {
-      const tagSet = new Set();
-      for (const path of state.mdFiles) {
-        if (state.pendingChanges[path]?.type === 'delete') continue;
-        const rec = getEffectiveNoteRecord(path);
-        if (rec?.tags) rec.tags.forEach(t => tagSet.add(t));
-      }
-      return [...tagSet].sort((a, b) => koCollator.compare(a, b));
-    }
-
-    function getAutocompleteCandidates(type, query) {
-      const q = String(query || '').normalize('NFC').trim().toLowerCase();
-      const scoreMatch = (label, sub) => {
-        if (!q) return 1;
-        const l = label.normalize('NFC').toLowerCase();
-        const s = (sub || '').normalize('NFC').toLowerCase();
-        if (l.startsWith(q)) return 3;
-        if (l.includes(q)) return 2;
-        if (s.includes(q)) return 1;
-        return 0;
-      };
-
-      if (type === 'tag') {
-        return getAllVaultTags()
-          .map(tag => ({ tag, score: scoreMatch(tag, '') }))
-          .filter(x => x.score > 0)
-          .sort((a, b) => b.score - a.score || koCollator.compare(a.tag, b.tag))
-          .slice(0, 12)
-          .map(({ tag }) => ({
-            icon: '#',
-            label: tag,
-            sub: '',
-            insertText: tag
-          }));
-      }
-
-      const pool = type === 'embed'
-        ? [...state.otherFiles, ...state.mdFiles, ...state.baseFiles]
-        : [...state.mdFiles, ...state.baseFiles, ...state.otherFiles];
-
-      const titleCount = new Map();
-      for (const p of pool) {
-        if (isHiddenExplorerFile(p) || state.pendingChanges[p]?.type === 'delete') continue;
-        const key = (isMdFile(p) ? getNoteTitleFromPath(p) : getBaseName(p))
-          .normalize('NFC').toLowerCase();
-        titleCount.set(key, (titleCount.get(key) || 0) + 1);
-      }
-
-      const ranked = [];
-      for (const p of pool) {
-        if (isHiddenExplorerFile(p) || state.pendingChanges[p]?.type === 'delete') continue;
-        const isMd = isMdFile(p);
-        const label = getDisplayTitle(p);
-        const folder = getFolderFromPath(p);
-        const score = scoreMatch(label, p);
-        if (score === 0) continue;
-
-        const dupKey = (isMd ? getNoteTitleFromPath(p) : getBaseName(p)).normalize('NFC').toLowerCase();
-        const hasDup = (titleCount.get(dupKey) || 0) > 1;
-        const insertText = isMd
-          ? (hasDup ? p.replace(/\.md$/i, '') : getNoteTitleFromPath(p))
-          : (hasDup ? p : getBaseName(p));
-        ranked.push({
-          score,
-          label,
-          icon: getTabIcon(p),
-          sub: folder,
-          insertText
-        });
-      }
-      return ranked
-        .sort((a, b) => b.score - a.score || koCollator.compare(a.label, b.label))
-        .slice(0, 12);
-    }
-
-    function positionEditorAutocomplete() {
-      const acEl = els.editorAutocomplete;
-      const caret = getEditorCaretCoords(els.markdownEditor, state.editorAC.end);
-      const rect = acEl.getBoundingClientRect();
-      const left = Math.max(8, Math.min(caret.left, window.innerWidth - rect.width - 8));
-      let top = caret.top + caret.lineHeight + 4;
-      if (top + rect.height > window.innerHeight - 8) {
-        top = Math.max(8, caret.top - rect.height - 4);
-      }
-      acEl.style.left = `${left}px`;
-      acEl.style.top = `${top}px`;
-    }
-
-    function renderEditorAutocomplete() {
-      const ac = state.editorAC;
-      if (!ac.active || ac.items.length === 0) {
-        closeEditorAutocomplete();
-        return;
-      }
-      els.editorAutocomplete.innerHTML = ac.items.map((item, idx) => {
-        const selected = idx === ac.selectedIndex;
-        return `<button type="button" role="option" aria-selected="${selected}" data-ac-index="${idx}" class="w-full px-2.5 py-1.5 flex items-center gap-2 text-left transition ${selected
-          ? 'bg-violet-100 text-violet-800 dark:bg-violet-600/30 dark:text-violet-100'
-          : 'hover:bg-gray-100 dark:hover:bg-white/10'
-          }">
+    els.editorAutocomplete.innerHTML = ac.items.map((item, idx) => {
+      const selected = idx === ac.selectedIndex;
+      return `<button type="button" role="option" aria-selected="${selected}" data-ac-index="${idx}" class="w-full px-2.5 py-1.5 flex items-center gap-2 text-left transition ${selected
+        ? 'bg-violet-100 text-violet-800 dark:bg-violet-600/30 dark:text-violet-100'
+        : 'hover:bg-gray-100 dark:hover:bg-white/10'
+        }">
         <span class="w-4 flex items-center justify-center shrink-0 opacity-80">${item.icon}</span>
         <span class="min-w-0 flex-1">
           <span class="block truncate font-medium">${escapeHtml(item.label)}</span>
           ${item.sub ? `<span class="block truncate text-[10px] text-gray-500 dark:text-obsidian-muted">${escapeHtml(item.sub)}</span>` : ''}
         </span>
       </button>`;
-      }).join('');
-      els.editorAutocomplete.classList.remove('hidden');
-      positionEditorAutocomplete();
-      const activeBtn = els.editorAutocomplete.querySelector(`[data-ac-index="${ac.selectedIndex}"]`);
-      activeBtn?.scrollIntoView({ block: 'nearest' });
-    }
+    }).join('');
+    els.editorAutocomplete.classList.remove('hidden');
+    positionEditorAutocomplete();
+    const activeBtn = els.editorAutocomplete.querySelector(`[data-ac-index="${ac.selectedIndex}"]`);
+    activeBtn?.scrollIntoView({ block: 'nearest' });
+  }
 
-    function updateEditorAutocomplete() {
-      if (isReadOnlyMobile() || !state.activePath || isBaseFile(state.activePath)) {
-        closeEditorAutocomplete();
-        return;
-      }
-      const ta = els.markdownEditor;
-      if (ta.selectionStart !== ta.selectionEnd) {
-        closeEditorAutocomplete();
-        return;
-      }
-      const pos = ta.selectionStart;
-      const before = ta.value.slice(0, pos);
-      const after = ta.value.slice(pos);
-
-      let type = null, query = '', start = pos, hasClosing = false;
-      let m;
-      if ((m = before.match(/!\[\[([^\[\]\r\n|]*)$/))) {
-        type = 'embed';
-        query = m[1];
-        start = pos - query.length;
-        hasClosing = after.startsWith(']]');
-      } else if ((m = before.match(/\[\[([^\[\]\r\n|]*)$/))) {
-        type = 'wikilink';
-        query = m[1];
-        start = pos - query.length;
-        hasClosing = after.startsWith(']]');
-      } else if ((m = before.match(/(?:^|[\s,(])#([가-힣a-zA-Z0-9_/-]*)$/))) {
-        type = 'tag';
-        query = m[1];
-        start = pos - query.length;
-      }
-
-      if (!type) {
-        closeEditorAutocomplete();
-        return;
-      }
-      const items = getAutocompleteCandidates(type, query);
-      if (items.length === 0) {
-        closeEditorAutocomplete();
-        return;
-      }
-      state.editorAC = { active: true, type, start, end: pos, hasClosing, items, selectedIndex: 0 };
-      renderEditorAutocomplete();
-    }
-
-    function applyEditorAutocomplete(index) {
-      const ac = state.editorAC;
-      const item = ac.items[index];
-      if (!ac.active || !item) return;
-      const ta = els.markdownEditor;
-      const needsClose = (ac.type === 'wikilink' || ac.type === 'embed') && !ac.hasClosing;
-      const replacement = needsClose ? `${item.insertText}]]` : item.insertText;
-      const nextCursor = ac.hasClosing
-        ? ac.start + item.insertText.length + 2
-        : ac.start + replacement.length;
-      ta.focus();
-      ta.setRangeText(replacement, ac.start, ac.end, 'end');
-      ta.setSelectionRange(nextCursor, nextCursor);
+  function updateEditorAutocomplete() {
+    if (isReadOnlyMobile() || !state.activePath || isBaseFile(state.activePath)) {
       closeEditorAutocomplete();
-      if (state.activePath) stageBaseTextUpdate(state.activePath, ta.value, false);
-      else updateDirtyState();
-      schedulePreviewRefresh();
+      return;
+    }
+    const ta = els.markdownEditor;
+    if (ta.selectionStart !== ta.selectionEnd) {
+      closeEditorAutocomplete();
+      return;
+    }
+    const pos = ta.selectionStart;
+    const before = ta.value.slice(0, pos);
+    const after = ta.value.slice(pos);
+
+    let type = null, query = '', start = pos, hasClosing = false;
+    let m;
+    if ((m = before.match(/!\[\[([^\[\]\r\n|]*)$/))) {
+      type = 'embed';
+      query = m[1];
+      start = pos - query.length;
+      hasClosing = after.startsWith(']]');
+    } else if ((m = before.match(/\[\[([^\[\]\r\n|]*)$/))) {
+      type = 'wikilink';
+      query = m[1];
+      start = pos - query.length;
+      hasClosing = after.startsWith(']]');
+    } else if ((m = before.match(/(?:^|[\s,(])#([가-힣a-zA-Z0-9_/-]*)$/))) {
+      type = 'tag';
+      query = m[1];
+      start = pos - query.length;
     }
 
-    let previewTimer = null;
-    const schedulePreviewRefresh = () => {
-      clearTimeout(previewTimer);
-      previewTimer = setTimeout(() => {
-        if (state.viewMode === 'split') renderPreview();
-        else if (state.viewMode === 'preview') renderBacklinks();
-        else if (
-          state.propPanelOpen &&
-          state.activePath &&
-          isMdFile(state.activePath) &&
-          !state.frontmatterEditingKey &&
-          !state.frontmatterAdding
-        ) {
-          refreshActiveFrontmatter();
-        }
-      }, 200);
-    };
-    els.markdownEditor.addEventListener('input', () => {
-      if (isReadOnlyMobile()) return;
-      if (state.activePath) {
-        stageBaseTextUpdate(state.activePath, els.markdownEditor.value, false);
-      } else {
-        updateDirtyState();
-      }
-      updateEditorAutocomplete();
-      schedulePreviewRefresh();
-    });
+    if (!type) {
+      closeEditorAutocomplete();
+      return;
+    }
+    const items = getAutocompleteCandidates(type, query);
+    if (items.length === 0) {
+      closeEditorAutocomplete();
+      return;
+    }
+    state.editorAC = { active: true, type, start, end: pos, hasClosing, items, selectedIndex: 0 };
+    renderEditorAutocomplete();
+  }
 
-    els.markdownEditor.addEventListener('keydown', (e) => {
-      if (!state.editorAC.active) return;
-      if (e.isComposing || e.keyCode === 229) return;
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        state.editorAC.selectedIndex = (state.editorAC.selectedIndex + 1) % state.editorAC.items.length;
-        renderEditorAutocomplete();
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        state.editorAC.selectedIndex = (state.editorAC.selectedIndex - 1 + state.editorAC.items.length) % state.editorAC.items.length;
-        renderEditorAutocomplete();
-      } else if (e.key === 'Enter' || e.key === 'Tab') {
-        e.preventDefault();
-        applyEditorAutocomplete(state.editorAC.selectedIndex);
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        closeEditorAutocomplete();
+  function applyEditorAutocomplete(index) {
+    const ac = state.editorAC;
+    const item = ac.items[index];
+    if (!ac.active || !item) return;
+    const ta = els.markdownEditor;
+    const needsClose = (ac.type === 'wikilink' || ac.type === 'embed') && !ac.hasClosing;
+    const replacement = needsClose ? `${item.insertText}]]` : item.insertText;
+    const nextCursor = ac.hasClosing
+      ? ac.start + item.insertText.length + 2
+      : ac.start + replacement.length;
+    ta.focus();
+    ta.setRangeText(replacement, ac.start, ac.end, 'end');
+    ta.setSelectionRange(nextCursor, nextCursor);
+    closeEditorAutocomplete();
+    if (state.activePath) stageBaseTextUpdate(state.activePath, ta.value, false);
+    else updateDirtyState();
+    schedulePreviewRefresh();
+  }
+
+  let previewTimer = null;
+  const schedulePreviewRefresh = () => {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(() => {
+      if (state.viewMode === 'split') renderPreview();
+      else if (state.viewMode === 'preview') renderBacklinks();
+      else if (
+        state.propPanelOpen &&
+        state.activePath &&
+        isMdFile(state.activePath) &&
+        !state.frontmatterEditingKey &&
+        !state.frontmatterAdding
+      ) {
+        refreshActiveFrontmatter();
       }
-    });
-    els.markdownEditor.addEventListener('click', updateEditorAutocomplete);
-    els.markdownEditor.addEventListener('scroll', () => {
-      if (state.editorAC.active) positionEditorAutocomplete();
-    }, { passive: true });
-    els.markdownEditor.addEventListener('blur', () => {
-      setTimeout(closeEditorAutocomplete, 120);
-    });
-    els.editorAutocomplete.addEventListener('mousedown', (e) => {
-      const btn = e.target.closest('button[data-ac-index]');
-      if (!btn) return;
+    }, 200);
+  };
+  els.markdownEditor.addEventListener('input', () => {
+    if (isReadOnlyMobile()) return;
+    if (state.activePath) {
+      stageBaseTextUpdate(state.activePath, els.markdownEditor.value, false);
+    } else {
+      updateDirtyState();
+    }
+    updateEditorAutocomplete();
+    schedulePreviewRefresh();
+  });
+
+  els.markdownEditor.addEventListener('keydown', (e) => {
+    if (!state.editorAC.active) return;
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'ArrowDown') {
       e.preventDefault();
-      applyEditorAutocomplete(Number(btn.dataset.acIndex));
-    });
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'BrowserBack') { e.preventDefault(); navigateHistory(-1); return; }
-      if (e.key === 'BrowserForward') { e.preventDefault(); navigateHistory(1); return; }
-      if (e.key === 'Escape' && els.htmlPreviewModal && !els.htmlPreviewModal.classList.contains('hidden')) {
-        closeHtmlPreview();
+      state.editorAC.selectedIndex = (state.editorAC.selectedIndex + 1) % state.editorAC.items.length;
+      renderEditorAutocomplete();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      state.editorAC.selectedIndex = (state.editorAC.selectedIndex - 1 + state.editorAC.items.length) % state.editorAC.items.length;
+      renderEditorAutocomplete();
+    } else if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault();
+      applyEditorAutocomplete(state.editorAC.selectedIndex);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeEditorAutocomplete();
+    }
+  });
+  els.markdownEditor.addEventListener('click', updateEditorAutocomplete);
+  els.markdownEditor.addEventListener('scroll', () => {
+    if (state.editorAC.active) positionEditorAutocomplete();
+  }, { passive: true });
+  els.markdownEditor.addEventListener('blur', () => {
+    setTimeout(closeEditorAutocomplete, 120);
+  });
+  els.editorAutocomplete.addEventListener('mousedown', (e) => {
+    const btn = e.target.closest('button[data-ac-index]');
+    if (!btn) return;
+    e.preventDefault();
+    applyEditorAutocomplete(Number(btn.dataset.acIndex));
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'BrowserBack') { e.preventDefault(); navigateHistory(-1); return; }
+    if (e.key === 'BrowserForward') { e.preventDefault(); navigateHistory(1); return; }
+    if (e.key === 'Escape' && els.htmlPreviewModal && !els.htmlPreviewModal.classList.contains('hidden')) {
+      closeHtmlPreview();
+      return;
+    }
+    if (e.key === 'Escape' && els.quickOpenModal && !els.quickOpenModal.classList.contains('hidden')) {
+      closeQuickOpenModal();
+      return;
+    }
+    if (e.key === 'Escape' && !els.contextMenu.classList.contains('hidden')) {
+      closeContextMenu();
+      return;
+    }
+    if (e.key === 'Escape') {
+      const hasOtherModal = [
+        els.settingsModal,
+        els.confirmModal,
+        els.conflictModal,
+        els.explorerModal,
+        els.templatePickerModal
+      ].some(m => m && !m.classList.contains('hidden'));
+      if (hasOtherModal) return;
+      if (
+        state.propPanelOpen &&
+        !document.activeElement?.matches?.('input[data-fm-edit-input], [data-fm-add-key], [data-fm-add-val], [data-fm-add-type], [data-fm-add-bool]')
+      ) {
+        closePropDrawer();
         return;
       }
-      if (e.key === 'Escape' && els.quickOpenModal && !els.quickOpenModal.classList.contains('hidden')) {
-        closeQuickOpenModal();
-        return;
-      }
-      if (e.key === 'Escape' && !els.contextMenu.classList.contains('hidden')) {
-        closeContextMenu();
-        return;
-      }
-      if (e.key === 'Escape') {
-        const hasOtherModal = [
-          els.settingsModal,
-          els.confirmModal,
-          els.conflictModal,
-          els.explorerModal,
-          els.templatePickerModal
-        ].some(m => m && !m.classList.contains('hidden'));
-        if (hasOtherModal) return;
-        if (
-          state.propPanelOpen &&
-          !document.activeElement?.matches?.('input[data-fm-edit-input], [data-fm-add-key], [data-fm-add-val], [data-fm-add-type], [data-fm-add-bool]')
-        ) {
-          closePropDrawer();
-          return;
-        }
-      }
-      if (e.ctrlKey && e.key.toLowerCase() === 's') {
-        e.preventDefault();
-        if (isReadOnlyMobile()) return;
-        saveCurrentNote();
-        return;
-      }
-      if (e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyF') {
-        e.preventDefault();
-        setSearchBarOpen(true);
-        return;
-      }
-      if (e.ctrlKey && !e.altKey && !e.shiftKey && e.code === 'KeyW') {
-        if (state.activeTabId) {
-          e.preventDefault();
-          closeTab(state.activeTabId);
-        }
-        return;
-      }
-      const tag = (document.activeElement?.tagName || '').toLowerCase();
-      const isTyping = tag === 'input' || tag === 'textarea' || document.activeElement?.isContentEditable;
-      if (!isTyping && e.altKey && !e.ctrlKey && !e.shiftKey) {
-        if (e.key === 'ArrowLeft') { e.preventDefault(); navigateHistory(-1); }
-        else if (e.key === 'ArrowRight') { e.preventDefault(); navigateHistory(1); }
-        else if (e.code === 'BracketLeft') { e.preventDefault(); cycleTab(-1); }
-        else if (e.code === 'BracketRight') { e.preventDefault(); cycleTab(1); }
-        else if (e.code === 'KeyW' && state.activeTabId) { e.preventDefault(); closeTab(state.activeTabId); }
-      }
-    });
-
-    // 저장 / 동기화 / 삭제 / 충돌 복구
-    els.btnSave.addEventListener('click', saveCurrentNote);
-    els.btnSync.addEventListener('click', () => {
-      if (state.mode === 'none') return openSettingsModal();
-      const doSync = async () => {
-        state.pendingChanges = {};
-        state.originalContents = {};
-        state.conflictInfo = null;
-        els.conflictBanner.classList.add('hidden');
-        invalidateBacklinksCache();
-        invalidateVaultPropCache();
-        updateDirtyState();
-        await loadVaultTree();
-        if (state.activePath) {
-          if (getAllFilePaths().includes(state.activePath)) await openNote(state.activePath, true);
-          else goHome();
-        }
-      };
-      if (state.isDirty) {
-        openConfirm({
-          title: '동기화 확인',
-          message: '커밋되지 않은 변경사항이 모두 초기화됩니다. 원격 저장소를 다시 불러올까요?',
-          okText: '다시 불러오기',
-          isDanger: true,
-          onConfirm: doSync
-        });
-      } else {
-        doSync();
-      }
-    });
-
-    els.btnReloadLatest.addEventListener('click', () => {
-      const target = state.conflictInfo?.path || state.activePath;
-      if (target) resolveConflictUseRemote(target);
-    });
-    els.btnOpenConflictModal.addEventListener('click', openConflictModal);
-    els.btnCloseConflictModal.addEventListener('click', closeConflictModal);
-    els.btnConflictKeepLocal.addEventListener('click', closeConflictModal);
-    els.btnConflictUseRemote.addEventListener('click', () => {
-      if (state.conflictInfo?.path) resolveConflictUseRemote(state.conflictInfo.path);
-    });
-    els.btnConflictOverwrite.addEventListener('click', resolveConflictOverwrite);
-    els.btnDismissConflict.addEventListener('click', () => {
-      els.conflictBanner.classList.add('hidden');
-    });
-
-    // 위키링크 클릭 위임
-    const handleWikilinkClick = (e) => {
-      const link = e.target.closest('a[data-wikilink-path]');
-      if (link) {
-        e.preventDefault();
-        openNote(link.dataset.wikilinkPath, false, {
-          subpath: link.dataset.wikilinkSubpath || '',
-          newTab: isNewTabClick(e)
-        });
-        return true;
-      }
-      const missing = e.target.closest('a[data-wikilink-missing]');
-      if (missing) {
-        e.preventDefault();
-        const name = missing.dataset.wikilinkMissing;
-        if (isReadOnlyMobile()) {
-          showToast(`"${name}" 문서는 아직 생성되지 않았습니다.`, 'info');
-          return true;
-        }
-        openConfirm({
-          title: '새 노트 생성',
-          message: `"${name}" 문서가 존재하지 않습니다. 새로 만드시겠습니까?`,
-          okText: '생성하기',
-          onConfirm: () => createNewNote('', name)
-        });
-        return true;
-      }
-      return false;
-    };
-    els.frontmatterBody.addEventListener('mousedown', (e) => {
+    }
+    if (e.ctrlKey && e.key.toLowerCase() === 's') {
+      e.preventDefault();
       if (isReadOnlyMobile()) return;
-      if ((e.target.closest('button[data-fm-delete-key]') || e.target.closest('[data-fm-edit-key]'))
-        && els.frontmatterBody.querySelector('input[data-fm-edit-input]')) {
+      saveCurrentNote();
+      return;
+    }
+    if (e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyF') {
+      e.preventDefault();
+      setSearchBarOpen(true);
+      return;
+    }
+    if (e.ctrlKey && !e.altKey && !e.shiftKey && e.code === 'KeyW') {
+      if (state.activeTabId) {
         e.preventDefault();
+        closeTab(state.activeTabId);
       }
-    });
-    els.frontmatterBody.addEventListener('click', (e) => {
-      const activeInput = !isReadOnlyMobile()
-        ? els.frontmatterBody.querySelector('input[data-fm-edit-input]')
-        : null;
-      if (activeInput && e.target.closest('a[data-wikilink-path], a[data-wikilink-missing]')) {
+      return;
+    }
+    const tag = (document.activeElement?.tagName || '').toLowerCase();
+    const isTyping = tag === 'input' || tag === 'textarea' || document.activeElement?.isContentEditable;
+    if (!isTyping && e.altKey && !e.ctrlKey && !e.shiftKey) {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); navigateHistory(-1); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); navigateHistory(1); }
+      else if (e.code === 'BracketLeft') { e.preventDefault(); cycleTab(-1); }
+      else if (e.code === 'BracketRight') { e.preventDefault(); cycleTab(1); }
+      else if (e.code === 'KeyW' && state.activeTabId) { e.preventDefault(); closeTab(state.activeTabId); }
+    }
+  });
+
+  // 저장 / 동기화 / 삭제 / 충돌 복구
+  els.btnSave.addEventListener('click', saveCurrentNote);
+  els.btnSync.addEventListener('click', () => {
+    if (state.mode === 'none') return openSettingsModal();
+    const doSync = async () => {
+      state.pendingChanges = {};
+      state.originalContents = {};
+      state.conflictInfo = null;
+      els.conflictBanner.classList.add('hidden');
+      invalidateBacklinksCache();
+      invalidateVaultPropCache();
+      updateDirtyState();
+      await loadVaultTree();
+      if (state.activePath) {
+        if (getAllFilePaths().includes(state.activePath)) await openNote(state.activePath, true);
+        else goHome();
+      }
+    };
+    if (state.isDirty) {
+      openConfirm({
+        title: '동기화 확인',
+        message: '커밋되지 않은 변경사항이 모두 초기화됩니다. 원격 저장소를 다시 불러올까요?',
+        okText: '다시 불러오기',
+        isDanger: true,
+        onConfirm: doSync
+      });
+    } else {
+      doSync();
+    }
+  });
+
+  els.btnReloadLatest.addEventListener('click', () => {
+    const target = state.conflictInfo?.path || state.activePath;
+    if (target) resolveConflictUseRemote(target);
+  });
+  els.btnOpenConflictModal.addEventListener('click', openConflictModal);
+  els.btnCloseConflictModal.addEventListener('click', closeConflictModal);
+  els.btnConflictKeepLocal.addEventListener('click', closeConflictModal);
+  els.btnConflictUseRemote.addEventListener('click', () => {
+    if (state.conflictInfo?.path) resolveConflictUseRemote(state.conflictInfo.path);
+  });
+  els.btnConflictOverwrite.addEventListener('click', resolveConflictOverwrite);
+  els.btnDismissConflict.addEventListener('click', () => {
+    els.conflictBanner.classList.add('hidden');
+  });
+
+  // 위키링크 클릭 위임
+  const handleWikilinkClick = (e) => {
+    const link = e.target.closest('a[data-wikilink-path]');
+    if (link) {
+      e.preventDefault();
+      openNote(link.dataset.wikilinkPath, false, {
+        subpath: link.dataset.wikilinkSubpath || '',
+        newTab: isNewTabClick(e)
+      });
+      return true;
+    }
+    const missing = e.target.closest('a[data-wikilink-missing]');
+    if (missing) {
+      e.preventDefault();
+      const name = missing.dataset.wikilinkMissing;
+      if (isReadOnlyMobile()) {
+        showToast(`"${name}" 문서는 아직 생성되지 않았습니다.`, 'info');
+        return true;
+      }
+      openConfirm({
+        title: '새 노트 생성',
+        message: `"${name}" 문서가 존재하지 않습니다. 새로 만드시겠습니까?`,
+        okText: '생성하기',
+        onConfirm: () => createNewNote('', name)
+      });
+      return true;
+    }
+    return false;
+  };
+  els.frontmatterBody.addEventListener('mousedown', (e) => {
+    if (isReadOnlyMobile()) return;
+    if ((e.target.closest('button[data-fm-delete-key]') || e.target.closest('[data-fm-edit-key]'))
+      && els.frontmatterBody.querySelector('input[data-fm-edit-input]')) {
+      e.preventDefault();
+    }
+  });
+  els.frontmatterBody.addEventListener('click', (e) => {
+    const activeInput = !isReadOnlyMobile()
+      ? els.frontmatterBody.querySelector('input[data-fm-edit-input]')
+      : null;
+    if (activeInput && e.target.closest('a[data-wikilink-path], a[data-wikilink-missing]')) {
+      commitFrontmatterEdit(activeInput);
+    }
+    if (handleWikilinkClick(e)) return;
+    if (isReadOnlyMobile()) return;
+    if (e.target.closest('input, select')) return;
+    const delBtn = e.target.closest('button[data-fm-delete-key]');
+    if (delBtn && state.activePath && isMdFile(state.activePath)) {
+      const key = delBtn.dataset.fmDeleteKey;
+      if (activeInput && activeInput.dataset.fmEditInput !== key) {
+        commitFrontmatterEdit(activeInput);
+      } else if (state.frontmatterEditingKey === key) {
+        state.frontmatterEditingKey = null;
+      }
+      applyFrontmatterUpdate(state.activePath, (fm) => { delete fm[key]; });
+      return;
+    }
+    const editEl = e.target.closest('[data-fm-edit-key]');
+    if (editEl && state.activePath && isMdFile(state.activePath)) {
+      if (activeInput && activeInput.dataset.fmEditInput !== editEl.dataset.fmEditKey) {
         commitFrontmatterEdit(activeInput);
       }
-      if (handleWikilinkClick(e)) return;
-      if (isReadOnlyMobile()) return;
-      if (e.target.closest('input, select')) return;
-      const delBtn = e.target.closest('button[data-fm-delete-key]');
-      if (delBtn && state.activePath && isMdFile(state.activePath)) {
-        const key = delBtn.dataset.fmDeleteKey;
-        if (activeInput && activeInput.dataset.fmEditInput !== key) {
-          commitFrontmatterEdit(activeInput);
-        } else if (state.frontmatterEditingKey === key) {
-          state.frontmatterEditingKey = null;
-        }
-        applyFrontmatterUpdate(state.activePath, (fm) => { delete fm[key]; });
-        return;
-      }
-      const editEl = e.target.closest('[data-fm-edit-key]');
-      if (editEl && state.activePath && isMdFile(state.activePath)) {
-        if (activeInput && activeInput.dataset.fmEditInput !== editEl.dataset.fmEditKey) {
-          commitFrontmatterEdit(activeInput);
-        }
-        state.frontmatterEditingKey = editEl.dataset.fmEditKey;
-        refreshActiveFrontmatter();
-      }
-    });
-    // 우측 패널 하단 + 속성 추가 폼 이벤트 위임
-    els.frontmatterAddBar.addEventListener('click', (e) => {
-      if (isReadOnlyMobile()) return;
-      if (e.target.closest('button[data-fm-add-open]')) {
-        state.frontmatterAdding = true;
-        refreshActiveFrontmatter();
-        els.frontmatterAddBar.querySelector('[data-fm-add-key]')?.focus();
-      } else if (e.target.closest('button[data-fm-add-cancel]')) {
-        clearTimeout(fmAddSuggestTimer);
-        state.frontmatterAdding = false;
-        refreshActiveFrontmatter();
-      } else if (e.target.closest('button[data-fm-add-submit]')) {
-        submitNewFrontmatterProp();
-      }
-    });
-    els.frontmatterAddBar.addEventListener('input', (e) => {
-      const keyInput = e.target.closest('input[data-fm-add-key]');
-      if (!keyInput) return;
+      state.frontmatterEditingKey = editEl.dataset.fmEditKey;
+      refreshActiveFrontmatter();
+    }
+  });
+  // 우측 패널 하단 + 속성 추가 폼 이벤트 위임
+  els.frontmatterAddBar.addEventListener('click', (e) => {
+    if (isReadOnlyMobile()) return;
+    if (e.target.closest('button[data-fm-add-open]')) {
+      state.frontmatterAdding = true;
+      refreshActiveFrontmatter();
+      els.frontmatterAddBar.querySelector('[data-fm-add-key]')?.focus();
+    } else if (e.target.closest('button[data-fm-add-cancel]')) {
       clearTimeout(fmAddSuggestTimer);
-      fmAddSuggestTimer = setTimeout(() => {
-        const dl = els.frontmatterAddBar.querySelector('#gv-fm-add-val-datalist');
-        if (!dl) return;
-        const normTarget = normBasePropKey(keyInput.value);
-        const cache = getVaultPropCache();
-        const sig = `${cache.version}:${normTarget}`;
-        if (dl.dataset.cacheSig === sig) return;
-        dl.dataset.cacheSig = sig;
-        const vals = collectVaultPropSuggestions(normTarget);
-        if (vals.length === 0 && !dl.hasChildNodes()) return;
-        dl.innerHTML = vals.map(v => `<option value="${escapeHtml(v)}"></option>`).join('');
-      }, 120);
-    });
-    els.frontmatterAddBar.addEventListener('change', (e) => {
-      const addType = e.target.closest('select[data-fm-add-type]');
-      if (!addType) return;
-      const isBool = addType.value === 'bool';
-      els.frontmatterAddBar.querySelector('[data-fm-add-val]')?.classList.toggle('hidden', isBool);
-      els.frontmatterAddBar.querySelector('[data-fm-add-bool-wrap]')?.classList.toggle('hidden', !isBool);
-    });
-    els.frontmatterAddBar.addEventListener('keydown', (e) => {
-      if (e.isComposing || e.keyCode === 229) return;
-      if (e.key === 'Enter' && e.target.closest('[data-fm-add-key], [data-fm-add-val]')) {
+      state.frontmatterAdding = false;
+      refreshActiveFrontmatter();
+    } else if (e.target.closest('button[data-fm-add-submit]')) {
+      submitNewFrontmatterProp();
+    }
+  });
+  els.frontmatterAddBar.addEventListener('input', (e) => {
+    const keyInput = e.target.closest('input[data-fm-add-key]');
+    if (!keyInput) return;
+    clearTimeout(fmAddSuggestTimer);
+    fmAddSuggestTimer = setTimeout(() => {
+      const dl = els.frontmatterAddBar.querySelector('#gv-fm-add-val-datalist');
+      if (!dl) return;
+      const normTarget = normBasePropKey(keyInput.value);
+      const cache = getVaultPropCache();
+      const sig = `${cache.version}:${normTarget}`;
+      if (dl.dataset.cacheSig === sig) return;
+      dl.dataset.cacheSig = sig;
+      const vals = collectVaultPropSuggestions(normTarget);
+      if (vals.length === 0 && !dl.hasChildNodes()) return;
+      dl.innerHTML = vals.map(v => `<option value="${escapeHtml(v)}"></option>`).join('');
+    }, 120);
+  });
+  els.frontmatterAddBar.addEventListener('change', (e) => {
+    const addType = e.target.closest('select[data-fm-add-type]');
+    if (!addType) return;
+    const isBool = addType.value === 'bool';
+    els.frontmatterAddBar.querySelector('[data-fm-add-val]')?.classList.toggle('hidden', isBool);
+    els.frontmatterAddBar.querySelector('[data-fm-add-bool-wrap]')?.classList.toggle('hidden', !isBool);
+  });
+  els.frontmatterAddBar.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Enter' && e.target.closest('[data-fm-add-key], [data-fm-add-val]')) {
+      e.preventDefault();
+      submitNewFrontmatterProp();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      clearTimeout(fmAddSuggestTimer);
+      state.frontmatterAdding = false;
+      refreshActiveFrontmatter();
+    }
+  });
+  els.frontmatterBody.addEventListener('change', (e) => {
+    if (isReadOnlyMobile()) return;
+    const boolInput = e.target.closest('input[data-fm-bool-key]');
+    if (boolInput && state.activePath && isMdFile(state.activePath)) {
+      const key = boolInput.dataset.fmBoolKey;
+      applyFrontmatterUpdate(state.activePath, (fm) => { fm[key] = boolInput.checked; });
+      return;
+    }
+  });
+  els.frontmatterBody.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    const editInput = e.target.closest('input[data-fm-edit-input]');
+    if (editInput) {
+      if (e.key === 'Enter') {
         e.preventDefault();
-        submitNewFrontmatterProp();
+        commitFrontmatterEdit(editInput);
       } else if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        clearTimeout(fmAddSuggestTimer);
-        state.frontmatterAdding = false;
+        editInput.dataset.handled = '1';
+        state.frontmatterEditingKey = null;
         refreshActiveFrontmatter();
       }
-    });
-    els.frontmatterBody.addEventListener('change', (e) => {
-      if (isReadOnlyMobile()) return;
-      const boolInput = e.target.closest('input[data-fm-bool-key]');
-      if (boolInput && state.activePath && isMdFile(state.activePath)) {
-        const key = boolInput.dataset.fmBoolKey;
-        applyFrontmatterUpdate(state.activePath, (fm) => { fm[key] = boolInput.checked; });
+      return;
+    }
+  });
+  els.frontmatterBody.addEventListener('focusout', (e) => {
+    const editInput = e.target.closest('input[data-fm-edit-input]');
+    if (editInput) commitFrontmatterEdit(editInput);
+  });
+  els.markdownPreview.addEventListener('click', (e) => {
+    const activeBaseInput = !isReadOnlyMobile()
+      ? els.markdownPreview.querySelector('input[data-base-edit-input]')
+      : null;
+    if (
+      activeBaseInput &&
+      !e.target.closest('input[data-base-edit-input]') &&
+      e.target.closest('a[data-wikilink-path], a[data-wikilink-missing], a[href], th[data-base-sort-col], [data-base-group-toggle], td[data-base-edit-path], [data-base-note-path]')
+    ) {
+      commitBaseCellEdit(activeBaseInput);
+    }
+    if (handleWikilinkClick(e)) return;
+    if (e.target.closest('[data-base-embed] button[data-base-index-all]')) {
+      indexAllNotes(true);
+      return;
+    }
+    const embedNoteEl = e.target.closest('[data-base-embed] [data-base-note-path]');
+    if (embedNoteEl && !e.target.closest('a[href]')) {
+      openNote(embedNoteEl.dataset.baseNotePath, false, { newTab: isNewTabClick(e) });
+      return;
+    }
+    if (state.activePath && isBaseFile(state.activePath)) {
+      const viewState = getBaseViewState(state.activePath);
+      const tabBtn = e.target.closest('button[data-base-view-idx]');
+      if (tabBtn) {
+        const nextIdx = Number(tabBtn.dataset.baseViewIdx) || 0;
+        viewState.viewIndex = nextIdx;
+        viewState.userSort = null;
+        viewState.guiDraft = null;
+        const curNav = state.navHistory[state.navIndex];
+        if (curNav && curNav.type === 'note' && curNav.path === state.activePath) {
+          curNav.viewIndex = nextIdx;
+          const { data: baseConfig } = parseBaseConfig(els.markdownEditor.value);
+          const views = getNormalizedBaseViews(baseConfig);
+          if (views[nextIdx]?.name) curNav.subpath = views[nextIdx].name;
+          else delete curNav.subpath;
+        }
+        saveLastScreen();
+        renderPreview({ skipBacklinks: true });
         return;
       }
-    });
-    els.frontmatterBody.addEventListener('keydown', (e) => {
-      if (e.isComposing || e.keyCode === 229) return;
-      const editInput = e.target.closest('input[data-fm-edit-input]');
-      if (editInput) {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          commitFrontmatterEdit(editInput);
-        } else if (e.key === 'Escape') {
-          e.preventDefault();
-          e.stopPropagation();
-          editInput.dataset.handled = '1';
-          state.frontmatterEditingKey = null;
-          refreshActiveFrontmatter();
-        }
+      if (!isReadOnlyMobile() && e.target.closest('button[data-base-toggle-yaml]')) {
+        viewState.showYaml = !viewState.showYaml;
+        renderPreview({ skipBacklinks: true });
         return;
       }
-    });
-    els.frontmatterBody.addEventListener('focusout', (e) => {
-      const editInput = e.target.closest('input[data-fm-edit-input]');
-      if (editInput) commitFrontmatterEdit(editInput);
-    });
-    els.markdownPreview.addEventListener('click', (e) => {
-      const activeBaseInput = !isReadOnlyMobile()
-        ? els.markdownPreview.querySelector('input[data-base-edit-input]')
-        : null;
-      if (
-        activeBaseInput &&
-        !e.target.closest('input[data-base-edit-input]') &&
-        e.target.closest('a[data-wikilink-path], a[data-wikilink-missing], a[href], th[data-base-sort-col], [data-base-group-toggle], td[data-base-edit-path], [data-base-note-path]')
-      ) {
-        commitBaseCellEdit(activeBaseInput);
-      }
-      if (handleWikilinkClick(e)) return;
-      if (e.target.closest('[data-base-embed] button[data-base-index-all]')) {
-        indexAllNotes(true);
+      if (!isReadOnlyMobile() && e.target.closest('button[data-base-toggle-settings]')) {
+        viewState.showSettings = !viewState.showSettings;
+        viewState.guiDraft = null;
+        renderPreview({ skipBacklinks: true });
         return;
       }
-      const embedNoteEl = e.target.closest('[data-base-embed] [data-base-note-path]');
-      if (embedNoteEl && !e.target.closest('a[href]')) {
-        openNote(embedNoteEl.dataset.baseNotePath, false, { newTab: isNewTabClick(e) });
+      if (!isReadOnlyMobile() && e.target.closest('button[data-base-gui-cancel]')) {
+        viewState.showSettings = false;
+        viewState.guiDraft = null;
+        renderPreview({ skipBacklinks: true });
         return;
       }
-      if (state.activePath && isBaseFile(state.activePath)) {
-        const viewState = getBaseViewState(state.activePath);
-        const tabBtn = e.target.closest('button[data-base-view-idx]');
-        if (tabBtn) {
-          const nextIdx = Number(tabBtn.dataset.baseViewIdx) || 0;
-          viewState.viewIndex = nextIdx;
-          viewState.userSort = null;
-          viewState.guiDraft = null;
-          const curNav = state.navHistory[state.navIndex];
-          if (curNav && curNav.type === 'note' && curNav.path === state.activePath) {
-            curNav.viewIndex = nextIdx;
-            const { data: baseConfig } = parseBaseConfig(els.markdownEditor.value);
-            const views = getNormalizedBaseViews(baseConfig);
-            if (views[nextIdx]?.name) curNav.subpath = views[nextIdx].name;
-            else delete curNav.subpath;
-          }
-          saveLastScreen();
-          renderPreview({ skipBacklinks: true });
-          return;
-        }
-        if (!isReadOnlyMobile() && e.target.closest('button[data-base-toggle-yaml]')) {
-          viewState.showYaml = !viewState.showYaml;
-          renderPreview({ skipBacklinks: true });
-          return;
-        }
-        if (!isReadOnlyMobile() && e.target.closest('button[data-base-toggle-settings]')) {
-          viewState.showSettings = !viewState.showSettings;
-          viewState.guiDraft = null;
-          renderPreview({ skipBacklinks: true });
-          return;
-        }
-        if (!isReadOnlyMobile() && e.target.closest('button[data-base-gui-cancel]')) {
-          viewState.showSettings = false;
-          viewState.guiDraft = null;
-          renderPreview({ skipBacklinks: true });
-          return;
-        }
-        if (!isReadOnlyMobile() && e.target.closest('button[data-base-gui-apply]')) {
-          applyBaseGuiSettings(state.activePath);
-          return;
-        }
-        if (!isReadOnlyMobile() && viewState.guiDraft && e.target.closest('[data-base-settings-panel]')) {
-          const draft = viewState.guiDraft;
-          const fltDel = e.target.closest('button[data-base-flt-del]');
-          if (fltDel) {
-            syncBaseGuiBasicInputs(draft);
-            const key = fltDel.dataset.baseFltScope === 'global' ? 'globalFilter' : 'viewFilter';
-            draft[key].rules.splice(Number(fltDel.dataset.baseFltIdx), 1);
-            refreshBaseSettingsPanel(state.activePath);
-            return;
-          }
-          const qfAdd = e.target.closest('button[data-base-qf-add]');
-          if (qfAdd) {
-            syncBaseGuiBasicInputs(draft);
-            const scope = qfAdd.dataset.baseFltScope;
-            const key = scope === 'global' ? 'globalFilter' : 'viewFilter';
-            const { data: baseConfig } = parseBaseConfig(els.markdownEditor.value);
-            const meta = collectFilteredBaseMeta(baseConfig, state.activePath, draft);
-            const expr = buildQuickFilterExpr(draft.qf[scope], meta);
-            if (!expr) {
-              showToast('추가할 필터 값을 입력해 주세요.', 'warning');
-              return;
-            }
-            draft[key].rules.push({ kind: 'expr', value: expr });
-            draft.qf[scope].val = '';
-            refreshBaseSettingsPanel(state.activePath);
-            return;
-          }
-          for (const cfg of [
-            { prefix: 'order', ds: 'baseOrder', key: 'order', norm: normBasePropKey },
-            { prefix: 'gorder', ds: 'baseGorder', key: 'groupOrder', norm: normBaseGroupKey }
-          ]) {
-            const addBtn = e.target.closest(`button[data-base-${cfg.prefix}-add]`);
-            if (addBtn) {
-              syncBaseGuiBasicInputs(draft);
-              const val = addBtn.dataset[`${cfg.ds}Add`];
-              if (val && !draft[cfg.key].some(x => cfg.norm(x) === cfg.norm(val))) {
-                draft[cfg.key].push(val);
-              }
-              refreshBaseSettingsPanel(state.activePath);
-              return;
-            }
-            const delBtn = e.target.closest(`button[data-base-${cfg.prefix}-del]`);
-            if (delBtn) {
-              syncBaseGuiBasicInputs(draft);
-              draft[cfg.key].splice(Number(delBtn.dataset[`${cfg.ds}Del`]), 1);
-              refreshBaseSettingsPanel(state.activePath);
-              return;
-            }
-            const moveBtn = e.target.closest(`button[data-base-${cfg.prefix}-move]`);
-            if (moveBtn) {
-              syncBaseGuiBasicInputs(draft);
-              const idx = Number(moveBtn.dataset[`${cfg.ds}Idx`]);
-              const nextIdx = idx + Number(moveBtn.dataset[`${cfg.ds}Move`]);
-              if (nextIdx >= 0 && nextIdx < draft[cfg.key].length) {
-                [draft[cfg.key][idx], draft[cfg.key][nextIdx]] = [draft[cfg.key][nextIdx], draft[cfg.key][idx]];
-              }
-              refreshBaseSettingsPanel(state.activePath);
-              return;
-            }
-            if (e.target.closest(`button[data-base-${cfg.prefix}-reset]`)) {
-              syncBaseGuiBasicInputs(draft);
-              draft[cfg.key] = [];
-              refreshBaseSettingsPanel(state.activePath);
-              return;
-            }
-          }
-          if (e.target.closest('button[data-base-gorder-add-all]')) {
-            syncBaseGuiBasicInputs(draft);
-            const { data: baseConfig } = parseBaseConfig(els.markdownEditor.value);
-            const meta = collectFilteredBaseMeta(baseConfig, state.activePath, draft);
-            for (const val of meta.groupValues) {
-              if (!draft.groupOrder.some(x => normBaseGroupKey(x) === normBaseGroupKey(val))) {
-                draft.groupOrder.push(val);
-              }
-            }
-            refreshBaseSettingsPanel(state.activePath);
-            return;
-          }
-          const ratioPreset = e.target.closest('button[data-base-gui-ratio-preset]');
-          if (ratioPreset) {
-            syncBaseGuiBasicInputs(draft);
-            draft.imageAspectRatio = ratioPreset.dataset.baseGuiRatioPreset;
-            draft.imageHeight = '';
-            refreshBaseSettingsPanel(state.activePath);
-            applyLiveBaseLayoutStyles(draft);
-            return;
-          }
-          if (e.target.closest('button[data-base-gui-img-h-reset]')) {
-            syncBaseGuiBasicInputs(draft);
-            draft.imageHeight = '';
-            refreshBaseSettingsPanel(state.activePath);
-            applyLiveBaseLayoutStyles(draft);
-            return;
-          }
-          return;
-        }
-        if (!isReadOnlyMobile() && e.target.closest('button[data-base-format-json]')) {
-          const { data, error } = parseBaseConfig(els.markdownEditor.value);
-          if (error) { showToast(error, 'error'); return; }
-          stageBaseTextUpdate(state.activePath, JSON.stringify(data, null, 2) + '\n');
-          renderPreview();
-          return;
-        }
-        if (e.target.closest('button[data-base-index-all]')) {
-          indexAllNotes(true);
-          return;
-        }
-        const th = e.target.closest('th[data-base-sort-col]');
-        if (th) {
-          const col = th.dataset.baseSortCol;
-          if (!viewState.userSort || viewState.userSort.col !== col) viewState.userSort = { col, dir: 'ASC' };
-          else if (viewState.userSort.dir === 'ASC') viewState.userSort = { col, dir: 'DESC' };
-          else viewState.userSort = null; // 3번째 클릭 시 YAML 기본 sort로 복귀
-          refreshActiveBaseTable();
-          return;
-        }
-        const groupRow = e.target.closest('[data-base-group-toggle]');
-        if (groupRow) {
-          const gKey = groupRow.dataset.baseGroupToggle;
-          if (viewState.collapsedGroups.has(gKey)) viewState.collapsedGroups.delete(gKey);
-          else viewState.collapsedGroups.add(gKey);
-          refreshActiveBaseTable();
-          return;
-        }
-        if (e.target.closest('a[href]')) return;
-        if (e.target.closest('select[data-base-kanban-move-select], input[data-base-bool-path], input[data-base-edit-input], td[data-base-bool-cell]')) return;
-        const editTd = !isReadOnlyMobile() ? e.target.closest('td[data-base-edit-path]') : null;
-        if (editTd) {
-          state.baseEditingCell = { path: editTd.dataset.baseEditPath, col: editTd.dataset.baseEditCol };
-          refreshActiveBaseTable();
-          return;
-        }
-        const noteRow = e.target.closest('[data-base-note-path]');
-        if (noteRow) openNote(noteRow.dataset.baseNotePath, false, { newTab: isNewTabClick(e) });
-      }
-    });
-
-    els.markdownPreview.addEventListener('mousedown', (e) => {
-      if (e.button === 1 && e.target.closest('a[data-wikilink-path], [data-base-note-path]')) {
-        e.preventDefault();
+      if (!isReadOnlyMobile() && e.target.closest('button[data-base-gui-apply]')) {
+        applyBaseGuiSettings(state.activePath);
         return;
       }
-      if (
-        e.button === 0 &&
-        !isReadOnlyMobile() &&
-        els.markdownPreview.querySelector('input[data-base-edit-input]') &&
-        !e.target.closest('input[data-base-edit-input]') &&
-        e.target.closest('td[data-base-edit-path], td[data-base-bool-cell], input[data-base-bool-path], th[data-base-sort-col], [data-base-group-toggle], [data-base-note-path], a[data-wikilink-path], a[data-wikilink-missing], a[href]')
-      ) {
-        e.preventDefault();
-      }
-    });
-    els.markdownPreview.addEventListener('auxclick', (e) => {
-      if (e.button !== 1) return;
-      const link = e.target.closest('a[data-wikilink-path]');
-      if (link) {
-        e.preventDefault();
-        openNote(link.dataset.wikilinkPath, false, { subpath: link.dataset.wikilinkSubpath || '', newTab: true });
-        return;
-      }
-      if (e.target.closest('select, input, a[href], button[data-base-group-toggle]')) return;
-      const noteEl = e.target.closest('[data-base-note-path]');
-      if (noteEl) {
-        e.preventDefault();
-        openNote(noteEl.dataset.baseNotePath, false, { newTab: true });
-      }
-    });
-
-    // .base 내장 테이블 검색 입력 (포커스 유지를 위해 테이블 영역만 갱신)
-    let baseFilterTimer = null;
-    els.markdownPreview.addEventListener('input', (e) => {
-      if (!isReadOnlyMobile() && state.activePath && isBaseFile(state.activePath)) {
-        const draft = getBaseViewState(state.activePath).guiDraft;
-        if (draft) {
-          const syncImageMetricUI = ({ hasFixedH, labelText, ratioVal, imgHVal }) => {
-            const root = els.markdownPreview;
-            const ratioLbl = root.querySelector('[data-base-gui-ratio-label]');
-            const resetBtn = root.querySelector('[data-base-gui-img-h-reset]');
-            const hintEl = root.querySelector('[data-base-gui-img-h-hint]');
-            if (ratioVal !== undefined) {
-              const el = root.querySelector('input[data-base-gui-ratio-num]');
-              if (el) el.value = ratioVal;
-            }
-            if (imgHVal !== undefined) {
-              const el = root.querySelector('input[data-base-gui-img-h-num]');
-              if (el) el.value = imgHVal;
-            }
-            if (ratioLbl) ratioLbl.textContent = labelText;
-            if (resetBtn) resetBtn.classList.toggle('hidden', !hasFixedH);
-            if (hintEl) hintEl.classList.toggle('hidden', hasFixedH);
-            applyLiveBaseLayoutStyles(draft);
-          };
-          const fltExpr = e.target.closest('input[data-base-flt-expr]');
-          if (fltExpr) {
-            const key = fltExpr.dataset.baseFltScope === 'global' ? 'globalFilter' : 'viewFilter';
-            const rule = draft[key].rules[Number(fltExpr.dataset.baseFltIdx)];
-            if (rule) rule.value = fltExpr.value;
-            refreshBaseSettingsDerived(state.activePath);
-            return;
-          }
-          const qfVal = e.target.closest('input[data-base-qf-val]');
-          if (qfVal) {
-            draft.qf[qfVal.dataset.baseFltScope].val = qfVal.value;
-            return;
-          }
-          const sizeInput = e.target.closest('input[data-base-gui-size-range], input[data-base-gui-size-num]');
-          if (sizeInput) {
-            const isRange = sizeInput.hasAttribute('data-base-gui-size-range');
-            const key = sizeInput.dataset.sizeKey;
-            draft[key] = sizeInput.value;
-            const pairSel = isRange
-              ? `input[data-base-gui-size-num][data-size-key="${key}"]`
-              : `input[data-base-gui-size-range][data-size-key="${key}"]`;
-            const pairEl = els.markdownPreview.querySelector(pairSel);
-            const n = Number(sizeInput.value);
-            if (pairEl && (isRange || (Number.isFinite(n) && n > 0))) pairEl.value = sizeInput.value;
-            applyLiveBaseLayoutStyles(draft);
-            return;
-          }
-          const ratioRange = e.target.closest('input[data-base-gui-ratio-range]');
-          if (ratioRange) {
-            draft.imageAspectRatio = ratioRange.value;
-            draft.imageHeight = '';
-            syncImageMetricUI({ hasFixedH: false, labelText: ratioRange.value, ratioVal: ratioRange.value, imgHVal: '' });
-            return;
-          }
-          const ratioNumInput = e.target.closest('input[data-base-gui-ratio-num]');
-          if (ratioNumInput) {
-            draft.imageAspectRatio = ratioNumInput.value;
-            const n = Number(ratioNumInput.value);
-            const ratioRangeEl = els.markdownPreview.querySelector('input[data-base-gui-ratio-range]');
-            if (ratioNumInput.value.trim() !== '' && Number.isFinite(n) && n > 0) {
-              draft.imageHeight = '';
-              if (ratioRangeEl) ratioRangeEl.value = String(Math.max(0.25, Math.min(2.5, n)));
-              syncImageMetricUI({ hasFixedH: false, labelText: String(n), imgHVal: '' });
-            } else {
-              const hasFixedH = draft.imageHeight !== '' && Number(draft.imageHeight) > 0;
-              syncImageMetricUI({ hasFixedH, labelText: hasFixedH ? '고정 높이 사용 중' : '1' });
-            }
-            return;
-          }
-          const imgHRange = e.target.closest('input[data-base-gui-img-h-range]');
-          if (imgHRange) {
-            draft.imageHeight = imgHRange.value;
-            syncImageMetricUI({ hasFixedH: true, labelText: '고정 높이 사용 중', imgHVal: imgHRange.value });
-            return;
-          }
-          const imgHNumInput = e.target.closest('input[data-base-gui-img-h-num]');
-          if (imgHNumInput) {
-            draft.imageHeight = imgHNumInput.value;
-            const n = Number(imgHNumInput.value);
-            const activeH = imgHNumInput.value.trim() !== '' && Number.isFinite(n) && n > 0;
-            const imgHRangeEl = els.markdownPreview.querySelector('input[data-base-gui-img-h-range]');
-            if (activeH && imgHRangeEl) imgHRangeEl.value = String(Math.max(40, Math.min(600, n)));
-            syncImageMetricUI({ hasFixedH: activeH, labelText: activeH ? '고정 높이 사용 중' : String(draft.imageAspectRatio || 1) });
-            return;
-          }
-          if (e.target.closest('[data-base-gui-name], [data-base-gui-limit]')) {
-            syncBaseGuiBasicInputs(draft);
-            return;
-          }
-        }
-      }
-      const filterInput = e.target.closest('input[data-base-filter-input]');
-      if (!filterInput || !state.activePath || !isBaseFile(state.activePath)) return;
-      const targetPath = state.activePath;
-      getBaseViewState(targetPath).filterText = filterInput.value;
-      clearTimeout(baseFilterTimer);
-      baseFilterTimer = setTimeout(() => {
-        if (state.activePath === targetPath && isBaseFile(targetPath)) {
-          refreshActiveBaseTable();
-        }
-      }, 120);
-    });
-
-    // .base 테이블 셀 인라인 편집 & 칸반 그룹 이동
-    els.markdownPreview.addEventListener('change', (e) => {
-      if (isReadOnlyMobile()) return;
-      if (!state.activePath || !isBaseFile(state.activePath)) return;
-      const draft = getBaseViewState(state.activePath).guiDraft;
-      if (draft && e.target.closest('[data-base-settings-panel]')) {
-        syncBaseGuiBasicInputs(draft);
-        const fltMode = e.target.closest('select[data-base-flt-mode]');
-        if (fltMode) {
-          const key = fltMode.dataset.baseFltScope === 'global' ? 'globalFilter' : 'viewFilter';
-          draft[key].mode = fltMode.value;
+      if (!isReadOnlyMobile() && viewState.guiDraft && e.target.closest('[data-base-settings-panel]')) {
+        const draft = viewState.guiDraft;
+        const fltDel = e.target.closest('button[data-base-flt-del]');
+        if (fltDel) {
+          syncBaseGuiBasicInputs(draft);
+          const key = fltDel.dataset.baseFltScope === 'global' ? 'globalFilter' : 'viewFilter';
+          draft[key].rules.splice(Number(fltDel.dataset.baseFltIdx), 1);
           refreshBaseSettingsPanel(state.activePath);
           return;
         }
-        const qfKind = e.target.closest('select[data-base-qf-kind]');
-        if (qfKind) {
-          const scope = qfKind.dataset.baseFltScope;
-          draft.qf[scope].kind = qfKind.value;
+        const qfAdd = e.target.closest('button[data-base-qf-add]');
+        if (qfAdd) {
+          syncBaseGuiBasicInputs(draft);
+          const scope = qfAdd.dataset.baseFltScope;
+          const key = scope === 'global' ? 'globalFilter' : 'viewFilter';
+          const { data: baseConfig } = parseBaseConfig(els.markdownEditor.value);
+          const meta = collectFilteredBaseMeta(baseConfig, state.activePath, draft);
+          const expr = buildQuickFilterExpr(draft.qf[scope], meta);
+          if (!expr) {
+            showToast('추가할 필터 값을 입력해 주세요.', 'warning');
+            return;
+          }
+          draft[key].rules.push({ kind: 'expr', value: expr });
           draft.qf[scope].val = '';
           refreshBaseSettingsPanel(state.activePath);
           return;
         }
-        const qfProp = e.target.closest('select[data-base-qf-prop]');
-        if (qfProp) {
-          const scope = qfProp.dataset.baseFltScope;
-          draft.qf[scope].prop = qfProp.value;
-          draft.qf[scope].val = '';
-          refreshBaseSettingsPanel(state.activePath);
-          return;
+        for (const cfg of [
+          { prefix: 'order', ds: 'baseOrder', key: 'order', norm: normBasePropKey },
+          { prefix: 'gorder', ds: 'baseGorder', key: 'groupOrder', norm: normBaseGroupKey }
+        ]) {
+          const addBtn = e.target.closest(`button[data-base-${cfg.prefix}-add]`);
+          if (addBtn) {
+            syncBaseGuiBasicInputs(draft);
+            const val = addBtn.dataset[`${cfg.ds}Add`];
+            if (val && !draft[cfg.key].some(x => cfg.norm(x) === cfg.norm(val))) {
+              draft[cfg.key].push(val);
+            }
+            refreshBaseSettingsPanel(state.activePath);
+            return;
+          }
+          const delBtn = e.target.closest(`button[data-base-${cfg.prefix}-del]`);
+          if (delBtn) {
+            syncBaseGuiBasicInputs(draft);
+            draft[cfg.key].splice(Number(delBtn.dataset[`${cfg.ds}Del`]), 1);
+            refreshBaseSettingsPanel(state.activePath);
+            return;
+          }
+          const moveBtn = e.target.closest(`button[data-base-${cfg.prefix}-move]`);
+          if (moveBtn) {
+            syncBaseGuiBasicInputs(draft);
+            const idx = Number(moveBtn.dataset[`${cfg.ds}Idx`]);
+            const nextIdx = idx + Number(moveBtn.dataset[`${cfg.ds}Move`]);
+            if (nextIdx >= 0 && nextIdx < draft[cfg.key].length) {
+              [draft[cfg.key][idx], draft[cfg.key][nextIdx]] = [draft[cfg.key][nextIdx], draft[cfg.key][idx]];
+            }
+            refreshBaseSettingsPanel(state.activePath);
+            return;
+          }
+          if (e.target.closest(`button[data-base-${cfg.prefix}-reset]`)) {
+            syncBaseGuiBasicInputs(draft);
+            draft[cfg.key] = [];
+            refreshBaseSettingsPanel(state.activePath);
+            return;
+          }
         }
-        const qfFolder = e.target.closest('select[data-base-qf-folder]');
-        if (qfFolder) {
-          draft.qf[qfFolder.dataset.baseFltScope].folder = qfFolder.value;
-          return;
-        }
-        const qfTag = e.target.closest('select[data-base-qf-tag]');
-        if (qfTag) {
-          draft.qf[qfTag.dataset.baseFltScope].tag = qfTag.value;
-          return;
-        }
-        const groupPropSel = e.target.closest('select[data-base-gui-group-prop]');
-        if (groupPropSel) {
-          const nextProp = groupPropSel.value;
-          if (normBasePropKey(draft.groupProp) !== normBasePropKey(nextProp)) {
-            draft.groupProp = nextProp;
-            draft.groupOrder = [];
+        if (e.target.closest('button[data-base-gorder-add-all]')) {
+          syncBaseGuiBasicInputs(draft);
+          const { data: baseConfig } = parseBaseConfig(els.markdownEditor.value);
+          const meta = collectFilteredBaseMeta(baseConfig, state.activePath, draft);
+          for (const val of meta.groupValues) {
+            if (!draft.groupOrder.some(x => normBaseGroupKey(x) === normBaseGroupKey(val))) {
+              draft.groupOrder.push(val);
+            }
           }
           refreshBaseSettingsPanel(state.activePath);
           return;
         }
-        const typeSel = e.target.closest('select[data-base-gui-type]');
-        if (typeSel) {
-          draft.type = typeSel.value;
+        const ratioPreset = e.target.closest('button[data-base-gui-ratio-preset]');
+        if (ratioPreset) {
+          syncBaseGuiBasicInputs(draft);
+          draft.imageAspectRatio = ratioPreset.dataset.baseGuiRatioPreset;
+          draft.imageHeight = '';
           refreshBaseSettingsPanel(state.activePath);
-          if (!getBaseViewState(state.activePath).showYaml) refreshActiveBaseTable();
-          return;
-        }
-        const imgSel = e.target.closest('select[data-base-gui-image]');
-        if (imgSel) {
-          draft.image = imgSel.value;
-          refreshBaseSettingsPanel(state.activePath);
-          if (!getBaseViewState(state.activePath).showYaml) refreshActiveBaseTable();
-          return;
-        }
-        const imgFitSel = e.target.closest('select[data-base-gui-image-fit]');
-        if (imgFitSel) {
-          draft.imageFit = imgFitSel.value;
           applyLiveBaseLayoutStyles(draft);
           return;
         }
-        if (e.target.closest('input[data-base-gui-size-range], input[data-base-gui-size-num]')) {
-          if (isCardViewType(draft.type) && !getBaseViewState(state.activePath).showYaml) {
-            refreshActiveBaseTable();
-          }
+        if (e.target.closest('button[data-base-gui-img-h-reset]')) {
+          syncBaseGuiBasicInputs(draft);
+          draft.imageHeight = '';
+          refreshBaseSettingsPanel(state.activePath);
+          applyLiveBaseLayoutStyles(draft);
           return;
         }
         return;
       }
-      const boolInput = e.target.closest('input[data-base-bool-path]');
-      if (boolInput) {
-        const activeBaseInput = els.markdownPreview.querySelector('input[data-base-edit-input]');
-        if (activeBaseInput) commitBaseCellEdit(activeBaseInput);
-        const path = boolInput.dataset.baseBoolPath;
-        const col = boolInput.dataset.baseBoolCol;
-        applyFrontmatterUpdate(path, (fm) => { fm[resolveFmKey(fm, col)] = boolInput.checked; });
+      if (!isReadOnlyMobile() && e.target.closest('button[data-base-format-json]')) {
+        const { data, error } = parseBaseConfig(els.markdownEditor.value);
+        if (error) { showToast(error, 'error'); return; }
+        stageBaseTextUpdate(state.activePath, JSON.stringify(data, null, 2) + '\n');
+        renderPreview();
         return;
       }
-      const moveSel = e.target.closest('select[data-base-kanban-move-select]');
-      if (moveSel) {
-        const opt = moveSel.options[moveSel.selectedIndex];
-        const isEmpty = opt?.dataset?.empty === '1';
-        moveKanbanCard(moveSel.dataset.baseKanbanMoveSelect, moveSel.dataset.baseKanbanProp, moveSel.value, isEmpty);
-      }
-    });
-    els.markdownPreview.addEventListener('keydown', (e) => {
-      if (e.isComposing || e.keyCode === 229) return;
-      const qfValInput = e.target.closest('input[data-base-qf-val]');
-      if (qfValInput && e.key === 'Enter' && state.activePath && isBaseFile(state.activePath)) {
-        e.preventDefault();
-        const scope = qfValInput.dataset.baseFltScope;
-        els.markdownPreview.querySelector(`button[data-base-qf-add][data-base-flt-scope="${scope}"]`)?.click();
+      if (e.target.closest('button[data-base-index-all]')) {
+        indexAllNotes(true);
         return;
       }
-      const editInput = e.target.closest('input[data-base-edit-input]');
-      if (!editInput) return;
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        commitBaseCellEdit(editInput);
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        editInput.dataset.handled = '1';
-        state.baseEditingCell = null;
+      const th = e.target.closest('th[data-base-sort-col]');
+      if (th) {
+        const col = th.dataset.baseSortCol;
+        if (!viewState.userSort || viewState.userSort.col !== col) viewState.userSort = { col, dir: 'ASC' };
+        else if (viewState.userSort.dir === 'ASC') viewState.userSort = { col, dir: 'DESC' };
+        else viewState.userSort = null; // 3번째 클릭 시 YAML 기본 sort로 복귀
+        refreshActiveBaseTable();
+        return;
+      }
+      const groupRow = e.target.closest('[data-base-group-toggle]');
+      if (groupRow) {
+        const gKey = groupRow.dataset.baseGroupToggle;
+        if (viewState.collapsedGroups.has(gKey)) viewState.collapsedGroups.delete(gKey);
+        else viewState.collapsedGroups.add(gKey);
+        refreshActiveBaseTable();
+        return;
+      }
+      if (e.target.closest('a[href]')) return;
+      if (e.target.closest('select[data-base-kanban-move-select], input[data-base-bool-path], input[data-base-edit-input], td[data-base-bool-cell]')) return;
+      const editTd = !isReadOnlyMobile() ? e.target.closest('td[data-base-edit-path]') : null;
+      if (editTd) {
+        state.baseEditingCell = { path: editTd.dataset.baseEditPath, col: editTd.dataset.baseEditCol };
+        refreshActiveBaseTable();
+        return;
+      }
+      const noteRow = e.target.closest('[data-base-note-path]');
+      if (noteRow) openNote(noteRow.dataset.baseNotePath, false, { newTab: isNewTabClick(e) });
+    }
+  });
+
+  els.markdownPreview.addEventListener('mousedown', (e) => {
+    if (e.button === 1 && e.target.closest('a[data-wikilink-path], [data-base-note-path]')) {
+      e.preventDefault();
+      return;
+    }
+    if (
+      e.button === 0 &&
+      !isReadOnlyMobile() &&
+      els.markdownPreview.querySelector('input[data-base-edit-input]') &&
+      !e.target.closest('input[data-base-edit-input]') &&
+      e.target.closest('td[data-base-edit-path], td[data-base-bool-cell], input[data-base-bool-path], th[data-base-sort-col], [data-base-group-toggle], [data-base-note-path], a[data-wikilink-path], a[data-wikilink-missing], a[href]')
+    ) {
+      e.preventDefault();
+    }
+  });
+  els.markdownPreview.addEventListener('auxclick', (e) => {
+    if (e.button !== 1) return;
+    const link = e.target.closest('a[data-wikilink-path]');
+    if (link) {
+      e.preventDefault();
+      openNote(link.dataset.wikilinkPath, false, { subpath: link.dataset.wikilinkSubpath || '', newTab: true });
+      return;
+    }
+    if (e.target.closest('select, input, a[href], button[data-base-group-toggle]')) return;
+    const noteEl = e.target.closest('[data-base-note-path]');
+    if (noteEl) {
+      e.preventDefault();
+      openNote(noteEl.dataset.baseNotePath, false, { newTab: true });
+    }
+  });
+
+  // .base 내장 테이블 검색 입력 (포커스 유지를 위해 테이블 영역만 갱신)
+  let baseFilterTimer = null;
+  els.markdownPreview.addEventListener('input', (e) => {
+    if (!isReadOnlyMobile() && state.activePath && isBaseFile(state.activePath)) {
+      const draft = getBaseViewState(state.activePath).guiDraft;
+      if (draft) {
+        const syncImageMetricUI = ({ hasFixedH, labelText, ratioVal, imgHVal }) => {
+          const root = els.markdownPreview;
+          const ratioLbl = root.querySelector('[data-base-gui-ratio-label]');
+          const resetBtn = root.querySelector('[data-base-gui-img-h-reset]');
+          const hintEl = root.querySelector('[data-base-gui-img-h-hint]');
+          if (ratioVal !== undefined) {
+            const el = root.querySelector('input[data-base-gui-ratio-num]');
+            if (el) el.value = ratioVal;
+          }
+          if (imgHVal !== undefined) {
+            const el = root.querySelector('input[data-base-gui-img-h-num]');
+            if (el) el.value = imgHVal;
+          }
+          if (ratioLbl) ratioLbl.textContent = labelText;
+          if (resetBtn) resetBtn.classList.toggle('hidden', !hasFixedH);
+          if (hintEl) hintEl.classList.toggle('hidden', hasFixedH);
+          applyLiveBaseLayoutStyles(draft);
+        };
+        const fltExpr = e.target.closest('input[data-base-flt-expr]');
+        if (fltExpr) {
+          const key = fltExpr.dataset.baseFltScope === 'global' ? 'globalFilter' : 'viewFilter';
+          const rule = draft[key].rules[Number(fltExpr.dataset.baseFltIdx)];
+          if (rule) rule.value = fltExpr.value;
+          refreshBaseSettingsDerived(state.activePath);
+          return;
+        }
+        const qfVal = e.target.closest('input[data-base-qf-val]');
+        if (qfVal) {
+          draft.qf[qfVal.dataset.baseFltScope].val = qfVal.value;
+          return;
+        }
+        const sizeInput = e.target.closest('input[data-base-gui-size-range], input[data-base-gui-size-num]');
+        if (sizeInput) {
+          const isRange = sizeInput.hasAttribute('data-base-gui-size-range');
+          const key = sizeInput.dataset.sizeKey;
+          draft[key] = sizeInput.value;
+          const pairSel = isRange
+            ? `input[data-base-gui-size-num][data-size-key="${key}"]`
+            : `input[data-base-gui-size-range][data-size-key="${key}"]`;
+          const pairEl = els.markdownPreview.querySelector(pairSel);
+          const n = Number(sizeInput.value);
+          if (pairEl && (isRange || (Number.isFinite(n) && n > 0))) pairEl.value = sizeInput.value;
+          applyLiveBaseLayoutStyles(draft);
+          return;
+        }
+        const ratioRange = e.target.closest('input[data-base-gui-ratio-range]');
+        if (ratioRange) {
+          draft.imageAspectRatio = ratioRange.value;
+          draft.imageHeight = '';
+          syncImageMetricUI({ hasFixedH: false, labelText: ratioRange.value, ratioVal: ratioRange.value, imgHVal: '' });
+          return;
+        }
+        const ratioNumInput = e.target.closest('input[data-base-gui-ratio-num]');
+        if (ratioNumInput) {
+          draft.imageAspectRatio = ratioNumInput.value;
+          const n = Number(ratioNumInput.value);
+          const ratioRangeEl = els.markdownPreview.querySelector('input[data-base-gui-ratio-range]');
+          if (ratioNumInput.value.trim() !== '' && Number.isFinite(n) && n > 0) {
+            draft.imageHeight = '';
+            if (ratioRangeEl) ratioRangeEl.value = String(Math.max(0.25, Math.min(2.5, n)));
+            syncImageMetricUI({ hasFixedH: false, labelText: String(n), imgHVal: '' });
+          } else {
+            const hasFixedH = draft.imageHeight !== '' && Number(draft.imageHeight) > 0;
+            syncImageMetricUI({ hasFixedH, labelText: hasFixedH ? '고정 높이 사용 중' : '1' });
+          }
+          return;
+        }
+        const imgHRange = e.target.closest('input[data-base-gui-img-h-range]');
+        if (imgHRange) {
+          draft.imageHeight = imgHRange.value;
+          syncImageMetricUI({ hasFixedH: true, labelText: '고정 높이 사용 중', imgHVal: imgHRange.value });
+          return;
+        }
+        const imgHNumInput = e.target.closest('input[data-base-gui-img-h-num]');
+        if (imgHNumInput) {
+          draft.imageHeight = imgHNumInput.value;
+          const n = Number(imgHNumInput.value);
+          const activeH = imgHNumInput.value.trim() !== '' && Number.isFinite(n) && n > 0;
+          const imgHRangeEl = els.markdownPreview.querySelector('input[data-base-gui-img-h-range]');
+          if (activeH && imgHRangeEl) imgHRangeEl.value = String(Math.max(40, Math.min(600, n)));
+          syncImageMetricUI({ hasFixedH: activeH, labelText: activeH ? '고정 높이 사용 중' : String(draft.imageAspectRatio || 1) });
+          return;
+        }
+        if (e.target.closest('[data-base-gui-name], [data-base-gui-limit]')) {
+          syncBaseGuiBasicInputs(draft);
+          return;
+        }
+      }
+    }
+    const filterInput = e.target.closest('input[data-base-filter-input]');
+    if (!filterInput || !state.activePath || !isBaseFile(state.activePath)) return;
+    const targetPath = state.activePath;
+    getBaseViewState(targetPath).filterText = filterInput.value;
+    clearTimeout(baseFilterTimer);
+    baseFilterTimer = setTimeout(() => {
+      if (state.activePath === targetPath && isBaseFile(targetPath)) {
         refreshActiveBaseTable();
       }
-    });
-    els.markdownPreview.addEventListener('focusout', (e) => {
-      const editInput = e.target.closest('input[data-base-edit-input]');
-      if (editInput) commitBaseCellEdit(editInput);
-    });
-    els.markdownPreview.addEventListener('dragstart', (e) => {
-      if (isReadOnlyMobile()) return;
-      const card = e.target.closest('[data-base-kanban-card]');
-      if (!card) return;
-      state.kanbanDragState = { path: card.dataset.baseKanbanCard, fromGroup: card.dataset.baseKanbanFrom };
-      if (e.dataTransfer) {
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', card.dataset.baseKanbanCard);
+    }, 120);
+  });
+
+  // .base 테이블 셀 인라인 편집 & 칸반 그룹 이동
+  els.markdownPreview.addEventListener('change', (e) => {
+    if (isReadOnlyMobile()) return;
+    if (!state.activePath || !isBaseFile(state.activePath)) return;
+    const draft = getBaseViewState(state.activePath).guiDraft;
+    if (draft && e.target.closest('[data-base-settings-panel]')) {
+      syncBaseGuiBasicInputs(draft);
+      const fltMode = e.target.closest('select[data-base-flt-mode]');
+      if (fltMode) {
+        const key = fltMode.dataset.baseFltScope === 'global' ? 'globalFilter' : 'viewFilter';
+        draft[key].mode = fltMode.value;
+        refreshBaseSettingsPanel(state.activePath);
+        return;
       }
-      card.classList.add('opacity-50');
-    });
-    els.markdownPreview.addEventListener('dragend', () => {
-      state.kanbanDragState = null;
-      els.markdownPreview.querySelectorAll('[data-base-kanban-card].opacity-50').forEach(el => el.classList.remove('opacity-50'));
+      const qfKind = e.target.closest('select[data-base-qf-kind]');
+      if (qfKind) {
+        const scope = qfKind.dataset.baseFltScope;
+        draft.qf[scope].kind = qfKind.value;
+        draft.qf[scope].val = '';
+        refreshBaseSettingsPanel(state.activePath);
+        return;
+      }
+      const qfProp = e.target.closest('select[data-base-qf-prop]');
+      if (qfProp) {
+        const scope = qfProp.dataset.baseFltScope;
+        draft.qf[scope].prop = qfProp.value;
+        draft.qf[scope].val = '';
+        refreshBaseSettingsPanel(state.activePath);
+        return;
+      }
+      const qfFolder = e.target.closest('select[data-base-qf-folder]');
+      if (qfFolder) {
+        draft.qf[qfFolder.dataset.baseFltScope].folder = qfFolder.value;
+        return;
+      }
+      const qfTag = e.target.closest('select[data-base-qf-tag]');
+      if (qfTag) {
+        draft.qf[qfTag.dataset.baseFltScope].tag = qfTag.value;
+        return;
+      }
+      const groupPropSel = e.target.closest('select[data-base-gui-group-prop]');
+      if (groupPropSel) {
+        const nextProp = groupPropSel.value;
+        if (normBasePropKey(draft.groupProp) !== normBasePropKey(nextProp)) {
+          draft.groupProp = nextProp;
+          draft.groupOrder = [];
+        }
+        refreshBaseSettingsPanel(state.activePath);
+        return;
+      }
+      const typeSel = e.target.closest('select[data-base-gui-type]');
+      if (typeSel) {
+        draft.type = typeSel.value;
+        refreshBaseSettingsPanel(state.activePath);
+        if (!getBaseViewState(state.activePath).showYaml) refreshActiveBaseTable();
+        return;
+      }
+      const imgSel = e.target.closest('select[data-base-gui-image]');
+      if (imgSel) {
+        draft.image = imgSel.value;
+        refreshBaseSettingsPanel(state.activePath);
+        if (!getBaseViewState(state.activePath).showYaml) refreshActiveBaseTable();
+        return;
+      }
+      const imgFitSel = e.target.closest('select[data-base-gui-image-fit]');
+      if (imgFitSel) {
+        draft.imageFit = imgFitSel.value;
+        applyLiveBaseLayoutStyles(draft);
+        return;
+      }
+      if (e.target.closest('input[data-base-gui-size-range], input[data-base-gui-size-num]')) {
+        if (isCardViewType(draft.type) && !getBaseViewState(state.activePath).showYaml) {
+          refreshActiveBaseTable();
+        }
+        return;
+      }
+      return;
+    }
+    const boolInput = e.target.closest('input[data-base-bool-path]');
+    if (boolInput) {
+      const activeBaseInput = els.markdownPreview.querySelector('input[data-base-edit-input]');
+      if (activeBaseInput) commitBaseCellEdit(activeBaseInput);
+      const path = boolInput.dataset.baseBoolPath;
+      const col = boolInput.dataset.baseBoolCol;
+      applyFrontmatterUpdate(path, (fm) => { fm[resolveFmKey(fm, col)] = boolInput.checked; });
+      return;
+    }
+    const moveSel = e.target.closest('select[data-base-kanban-move-select]');
+    if (moveSel) {
+      const opt = moveSel.options[moveSel.selectedIndex];
+      const isEmpty = opt?.dataset?.empty === '1';
+      moveKanbanCard(moveSel.dataset.baseKanbanMoveSelect, moveSel.dataset.baseKanbanProp, moveSel.value, isEmpty);
+    }
+  });
+  els.markdownPreview.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    const qfValInput = e.target.closest('input[data-base-qf-val]');
+    if (qfValInput && e.key === 'Enter' && state.activePath && isBaseFile(state.activePath)) {
+      e.preventDefault();
+      const scope = qfValInput.dataset.baseFltScope;
+      els.markdownPreview.querySelector(`button[data-base-qf-add][data-base-flt-scope="${scope}"]`)?.click();
+      return;
+    }
+    const editInput = e.target.closest('input[data-base-edit-input]');
+    if (!editInput) return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      commitBaseCellEdit(editInput);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      editInput.dataset.handled = '1';
+      state.baseEditingCell = null;
+      refreshActiveBaseTable();
+    }
+  });
+  els.markdownPreview.addEventListener('focusout', (e) => {
+    const editInput = e.target.closest('input[data-base-edit-input]');
+    if (editInput) commitBaseCellEdit(editInput);
+  });
+  els.markdownPreview.addEventListener('dragstart', (e) => {
+    if (isReadOnlyMobile()) return;
+    const card = e.target.closest('[data-base-kanban-card]');
+    if (!card) return;
+    state.kanbanDragState = { path: card.dataset.baseKanbanCard, fromGroup: card.dataset.baseKanbanFrom };
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', card.dataset.baseKanbanCard);
+    }
+    card.classList.add('opacity-50');
+  });
+  els.markdownPreview.addEventListener('dragend', () => {
+    state.kanbanDragState = null;
+    els.markdownPreview.querySelectorAll('[data-base-kanban-card].opacity-50').forEach(el => el.classList.remove('opacity-50'));
+    els.markdownPreview.querySelectorAll('[data-base-kanban-col].ring-2').forEach(el => el.classList.remove('ring-2', 'ring-violet-500'));
+  });
+  els.markdownPreview.addEventListener('dragover', (e) => {
+    const col = e.target.closest('[data-base-kanban-col]');
+    if (!col || !state.kanbanDragState) return;
+    if (col.dataset.baseKanbanCol === state.kanbanDragState.fromGroup) {
       els.markdownPreview.querySelectorAll('[data-base-kanban-col].ring-2').forEach(el => el.classList.remove('ring-2', 'ring-violet-500'));
-    });
-    els.markdownPreview.addEventListener('dragover', (e) => {
-      const col = e.target.closest('[data-base-kanban-col]');
-      if (!col || !state.kanbanDragState) return;
-      if (col.dataset.baseKanbanCol === state.kanbanDragState.fromGroup) {
-        els.markdownPreview.querySelectorAll('[data-base-kanban-col].ring-2').forEach(el => el.classList.remove('ring-2', 'ring-violet-500'));
-        return;
-      }
-      e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-      els.markdownPreview.querySelectorAll('[data-base-kanban-col].ring-2').forEach(el => {
-        if (el !== col) el.classList.remove('ring-2', 'ring-violet-500');
-      });
-      col.classList.add('ring-2', 'ring-violet-500');
-    });
-    els.markdownPreview.addEventListener('dragleave', (e) => {
-      const col = e.target.closest('[data-base-kanban-col]');
-      if (!col || col.contains(e.relatedTarget)) return;
-      col.classList.remove('ring-2', 'ring-violet-500');
-    });
-    els.markdownPreview.addEventListener('drop', (e) => {
-      if (isReadOnlyMobile()) return;
-      const col = e.target.closest('[data-base-kanban-col]');
-      if (!col) return;
-      e.preventDefault();
-      col.classList.remove('ring-2', 'ring-violet-500');
-      const drag = state.kanbanDragState;
-      state.kanbanDragState = null;
-      if (!drag || drag.fromGroup === col.dataset.baseKanbanCol) return;
-      moveKanbanCard(drag.path, col.dataset.baseKanbanProp, col.dataset.baseKanbanValue, col.dataset.baseKanbanEmpty === '1');
-    });
-
-    // 백링크 클릭 이동
-    els.backlinksList.addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-backlink-path]');
-      if (!btn) return;
-      e.preventDefault();
-      const targetPath = btn.dataset.backlinkPath;
-      if (targetPath) openNote(targetPath, false, { newTab: isNewTabClick(e) });
-    });
-    els.backlinksList.addEventListener('mousedown', (e) => {
-      if (e.button === 1 && e.target.closest('button[data-backlink-path]')) e.preventDefault();
-    });
-    els.backlinksList.addEventListener('auxclick', (e) => {
-      if (e.button !== 1) return;
-      const btn = e.target.closest('button[data-backlink-path]');
-      if (btn?.dataset.backlinkPath) {
-        e.preventDefault();
-        openNote(btn.dataset.backlinkPath, false, { newTab: true });
-      }
-    });
-
-    els.btnIndexVault.addEventListener('click', () => indexAllNotes(true));
-    els.btnToggleAllFolders?.addEventListener('click', () => {
-      const knownFolders = getAllKnownFolders();
-      const hasExpanded = knownFolders.some(f => state.expandedFolders.has(f));
-      if (hasExpanded) {
-        state.expandedFolders.clear();
-      } else {
-        knownFolders.forEach(f => state.expandedFolders.add(f));
-      }
-      renderFileTree();
-    });
-
-    // 검색
-    let searchTimer = null;
-    function resetSearchFilter() {
-      clearTimeout(searchTimer);
-      if (!els.searchInput.value && !state.searchQuery) return;
-      els.searchInput.value = '';
-      state.searchQuery = '';
-      els.btnClearSearch.classList.add('hidden');
-      renderFileTree();
+      return;
     }
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    els.markdownPreview.querySelectorAll('[data-base-kanban-col].ring-2').forEach(el => {
+      if (el !== col) el.classList.remove('ring-2', 'ring-violet-500');
+    });
+    col.classList.add('ring-2', 'ring-violet-500');
+  });
+  els.markdownPreview.addEventListener('dragleave', (e) => {
+    const col = e.target.closest('[data-base-kanban-col]');
+    if (!col || col.contains(e.relatedTarget)) return;
+    col.classList.remove('ring-2', 'ring-violet-500');
+  });
+  els.markdownPreview.addEventListener('drop', (e) => {
+    if (isReadOnlyMobile()) return;
+    const col = e.target.closest('[data-base-kanban-col]');
+    if (!col) return;
+    e.preventDefault();
+    col.classList.remove('ring-2', 'ring-violet-500');
+    const drag = state.kanbanDragState;
+    state.kanbanDragState = null;
+    if (!drag || drag.fromGroup === col.dataset.baseKanbanCol) return;
+    moveKanbanCard(drag.path, col.dataset.baseKanbanProp, col.dataset.baseKanbanValue, col.dataset.baseKanbanEmpty === '1');
+  });
 
-    function setSearchBarOpen(open) {
-      if (!els.searchBarRow) return;
-      els.searchBarRow.classList.toggle('hidden', !open);
-      if (els.btnToggleSearch) {
-        els.btnToggleSearch.setAttribute('aria-expanded', String(open));
-        const label = open ? '검색창 닫기 (Esc)' : '검색창 열기 (Ctrl+Shift+F)';
-        els.btnToggleSearch.title = label;
-        els.btnToggleSearch.setAttribute('aria-label', label);
-        els.btnToggleSearch.classList.toggle('text-violet-600', open);
-        els.btnToggleSearch.classList.toggle('dark:text-violet-400', open);
-        els.btnToggleSearch.classList.toggle('bg-violet-50', open);
-        els.btnToggleSearch.classList.toggle('dark:bg-violet-950/40', open);
-      }
-      if (open) {
-        requestAnimationFrame(() => els.searchInput.focus());
-      } else {
-        resetSearchFilter();
-      }
+  // 백링크 클릭 이동
+  els.backlinksList.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-backlink-path]');
+    if (!btn) return;
+    e.preventDefault();
+    const targetPath = btn.dataset.backlinkPath;
+    if (targetPath) openNote(targetPath, false, { newTab: isNewTabClick(e) });
+  });
+  els.backlinksList.addEventListener('mousedown', (e) => {
+    if (e.button === 1 && e.target.closest('button[data-backlink-path]')) e.preventDefault();
+  });
+  els.backlinksList.addEventListener('auxclick', (e) => {
+    if (e.button !== 1) return;
+    const btn = e.target.closest('button[data-backlink-path]');
+    if (btn?.dataset.backlinkPath) {
+      e.preventDefault();
+      openNote(btn.dataset.backlinkPath, false, { newTab: true });
     }
+  });
 
-    els.btnToggleSearch?.addEventListener('click', () => {
-      const isHidden = els.searchBarRow?.classList.contains('hidden');
-      setSearchBarOpen(Boolean(isHidden));
-    });
+  els.btnIndexVault.addEventListener('click', () => indexAllNotes(true));
+  els.btnToggleAllFolders?.addEventListener('click', () => {
+    const knownFolders = getAllKnownFolders();
+    const hasExpanded = knownFolders.some(f => state.expandedFolders.has(f));
+    if (hasExpanded) {
+      state.expandedFolders.clear();
+    } else {
+      knownFolders.forEach(f => state.expandedFolders.add(f));
+    }
+    renderFileTree();
+  });
 
-    els.searchInput.addEventListener('input', () => {
-      state.searchQuery = els.searchInput.value;
-      els.btnClearSearch.classList.toggle('hidden', !state.searchQuery);
-      clearTimeout(searchTimer);
-      searchTimer = setTimeout(renderFileTree, 120);
-    });
-    els.searchInput.addEventListener('keydown', (e) => {
-      if (e.isComposing || e.keyCode === 229) return;
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        els.searchInput.blur();
-        setSearchBarOpen(false);
-      }
-    });
-    els.btnClearSearch.addEventListener('click', () => {
+  // 검색
+  let searchTimer = null;
+  function resetSearchFilter() {
+    clearTimeout(searchTimer);
+    if (!els.searchInput.value && !state.searchQuery) return;
+    els.searchInput.value = '';
+    state.searchQuery = '';
+    els.btnClearSearch.classList.add('hidden');
+    renderFileTree();
+  }
+
+  function setSearchBarOpen(open) {
+    if (!els.searchBarRow) return;
+    els.searchBarRow.classList.toggle('hidden', !open);
+    if (els.btnToggleSearch) {
+      els.btnToggleSearch.setAttribute('aria-expanded', String(open));
+      const label = open ? '검색창 닫기 (Esc)' : '검색창 열기 (Ctrl+Shift+F)';
+      els.btnToggleSearch.title = label;
+      els.btnToggleSearch.setAttribute('aria-label', label);
+      els.btnToggleSearch.classList.toggle('text-violet-600', open);
+      els.btnToggleSearch.classList.toggle('dark:text-violet-400', open);
+      els.btnToggleSearch.classList.toggle('bg-violet-50', open);
+      els.btnToggleSearch.classList.toggle('dark:bg-violet-950/40', open);
+    }
+    if (open) {
+      requestAnimationFrame(() => els.searchInput.focus());
+    } else {
       resetSearchFilter();
-      els.searchInput.focus();
-    });
+    }
+  }
 
-    // 설정 모달
-    els.btnOpenSettings.addEventListener('click', openSettingsModal);
-    els.btnEmptySettings.addEventListener('click', openSettingsModal);
-    els.btnCloseSettings.addEventListener('click', closeSettingsModal);
-    els.btnEmptyNewNote.addEventListener('click', () => createNewNote('', '무제'));
-    els.btnEmptyNewBase?.addEventListener('click', () => createNewBase('', '무제'));
-    els.btnEmptyGoToFile?.addEventListener('click', openQuickOpenModal);
-    els.btnEmptyOpenDrawer.addEventListener('click', openDrawer);
+  els.btnToggleSearch?.addEventListener('click', () => {
+    const isHidden = els.searchBarRow?.classList.contains('hidden');
+    setSearchBarOpen(Boolean(isHidden));
+  });
 
-    // 파일로 이동하기(빠른 파일 검색) 모달 제어
-    els.btnCloseQuickOpen?.addEventListener('click', closeQuickOpenModal);
-    els.quickOpenInput?.addEventListener('input', () => {
-      state.quickOpen.items = getQuickOpenCandidates(els.quickOpenInput.value);
-      state.quickOpen.selectedIndex = 0;
+  els.searchInput.addEventListener('input', () => {
+    state.searchQuery = els.searchInput.value;
+    els.btnClearSearch.classList.toggle('hidden', !state.searchQuery);
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(renderFileTree, 120);
+  });
+  els.searchInput.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      els.searchInput.blur();
+      setSearchBarOpen(false);
+    }
+  });
+  els.btnClearSearch.addEventListener('click', () => {
+    resetSearchFilter();
+    els.searchInput.focus();
+  });
+
+  // 설정 모달
+  els.btnOpenSettings.addEventListener('click', openSettingsModal);
+  els.btnEmptySettings.addEventListener('click', openSettingsModal);
+  els.btnCloseSettings.addEventListener('click', closeSettingsModal);
+  els.btnEmptyNewNote.addEventListener('click', () => createNewNote('', '무제'));
+  els.btnEmptyNewBase?.addEventListener('click', () => createNewBase('', '무제'));
+  els.btnEmptyGoToFile?.addEventListener('click', openQuickOpenModal);
+  els.btnEmptyOpenDrawer.addEventListener('click', openDrawer);
+
+  // 파일로 이동하기(빠른 파일 검색) 모달 제어
+  els.btnCloseQuickOpen?.addEventListener('click', closeQuickOpenModal);
+  els.quickOpenInput?.addEventListener('input', () => {
+    state.quickOpen.items = getQuickOpenCandidates(els.quickOpenInput.value);
+    state.quickOpen.selectedIndex = 0;
+    renderQuickOpenList();
+  });
+  els.quickOpenInput?.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    const len = state.quickOpen.items.length;
+    if (e.key === 'ArrowDown' && len > 0) {
+      e.preventDefault();
+      state.quickOpen.selectedIndex = (state.quickOpen.selectedIndex + 1) % len;
       renderQuickOpenList();
-    });
-    els.quickOpenInput?.addEventListener('keydown', (e) => {
-      if (e.isComposing || e.keyCode === 229) return;
-      const len = state.quickOpen.items.length;
-      if (e.key === 'ArrowDown' && len > 0) {
-        e.preventDefault();
-        state.quickOpen.selectedIndex = (state.quickOpen.selectedIndex + 1) % len;
-        renderQuickOpenList();
-      } else if (e.key === 'ArrowUp' && len > 0) {
-        e.preventDefault();
-        state.quickOpen.selectedIndex = (state.quickOpen.selectedIndex - 1 + len) % len;
-        renderQuickOpenList();
-      } else if (e.key === 'Enter' && len > 0) {
-        e.preventDefault();
-        selectQuickOpenItem(state.quickOpen.selectedIndex);
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        closeQuickOpenModal();
-      }
-    });
-    els.quickOpenModal?.addEventListener('click', (e) => {
-      if (e.target === els.quickOpenModal) {
-        closeQuickOpenModal();
-        return;
-      }
-      const btn = e.target.closest('button[data-quick-open-idx]');
-      if (btn) selectQuickOpenItem(Number(btn.dataset.quickOpenIdx));
-    });
-
-    els.btnTestConn.addEventListener('click', async () => {
-      const box = els.testResultBox;
-      box.classList.remove('hidden');
-      box.className = 'p-2.5 rounded-lg text-xs bg-gray-100 dark:bg-obsidian-bg text-gray-600 dark:text-gray-300';
-      box.textContent = '연결 확인 중...';
-      try {
-        const info = await testGitHubConnection(els.inputToken.value, els.inputRepo.value, els.inputBranch.value);
-        box.className = 'p-2.5 rounded-lg text-xs bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800';
-        box.textContent = `연결 성공! (${info.fullName}, ${info.isPrivate ? 'Private' : 'Public'})`;
-      } catch (err) {
-        box.className = 'p-2.5 rounded-lg text-xs bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800';
-        box.textContent = `연결 실패: ${err.message}`;
-      }
-    });
-
-    els.btnSaveSettings.addEventListener('click', async () => {
-      const token = els.inputToken.value.trim();
-      const repo = normalizeRepoInput(els.inputRepo.value || DEFAULT_REPO);
-      const branch = els.inputBranch.value.trim() || 'main';
-      const normTpl = normalizeTargetFolder(els.inputTemplateFolder.value);
-      if (!normTpl.ok) {
-        showToast('올바른 템플릿 폴더 경로를 입력해 주세요.', 'warning');
-        return;
-      }
-      const templateFolder = normTpl.value || DEFAULT_TEMPLATE_FOLDER;
-      if (!repo || !repo.includes('/')) {
-        showToast('저장소 경로를 "owner/repo" 형식으로 입력해 주세요.', 'warning');
-        return;
-      }
-      const isGitChanged =
-        state.mode !== 'github' ||
-        state.config.token !== token ||
-        state.config.repo !== repo ||
-        state.config.branch !== branch;
-
-      state.settings.templateFolder = templateFolder;
-      saveAppSettings();
-
-      state.config = { token, repo, branch };
-      saveConfigToStorage(state.config);
-      syncServiceWorkerConfig().catch(() => { });
-      closeSettingsModal();
-
-      if (!isGitChanged) {
-        showToast('설정이 저장되었습니다.', 'success');
-        return;
-      }
-
-      state.mode = 'github';
-      state.activePath = null;
-      state.activeSha = null;
-      state.originalContent = '';
-      state.isDirty = false;
-      state.noteCache = {};
-      clearBlobCache();
-      state.baseViewState = {};
-      state.pendingChanges = {};
-      state.originalContents = {};
-      invalidateFileLookup();
-      state.conflictInfo = null;
-      els.conflictBanner.classList.add('hidden');
-      closePropDrawer();
-      resetNavHistory();
-      resetTabs();
-      saveLastScreen();
-      updateDirtyState();
-      await loadVaultTree();
-      applyViewMode();
-    });
-
-    // 확인 모달
-    els.btnConfirmCancel.addEventListener('click', closeConfirm);
-    els.btnConfirmOk.addEventListener('click', () => {
-      const cb = state.confirmCallback;
-      closeConfirm();
-      if (cb) cb();
-    });
-
-    // HTML 미리보기 모달
-    els.btnCloseHtmlPreview?.addEventListener('click', closeHtmlPreview);
-    els.htmlPreviewFrame?.addEventListener('load', () => {
-      if (els.htmlPreviewFrame.dataset.previewActive === 'true') {
-        setHtmlPreviewLoading(false);
-      }
-    });
-    els.htmlPreviewModal?.addEventListener('click', (e) => {
-      if (e.target === els.htmlPreviewModal) closeHtmlPreview();
-    });
-
-    // 탐색기 빈 영역 우클릭 & 컨텍스트 메뉴 제어
-    els.fileTree.addEventListener('click', (e) => {
-      const newTabBtn = e.target.closest('[data-file-new-tab]');
-      if (newTabBtn) {
-        e.stopPropagation();
-        openNote(newTabBtn.dataset.fileNewTab, false, { newTab: true });
-        return;
-      }
-      const folderEl = e.target.closest('[data-folder-path]');
-      if (folderEl) {
-        const fullPath = folderEl.dataset.folderPath;
-        if (state.expandedFolders.has(fullPath)) state.expandedFolders.delete(fullPath);
-        else state.expandedFolders.add(fullPath);
-        renderFileTree();
-        return;
-      }
-      const fileEl = e.target.closest('[data-file-path]');
-      if (fileEl) openNote(fileEl.dataset.filePath, false, { newTab: isNewTabClick(e) });
-    });
-    els.fileTree.addEventListener('mousedown', (e) => {
-      if (e.button === 1 && e.target.closest('[data-file-path]')) e.preventDefault();
-    });
-    els.fileTree.addEventListener('auxclick', (e) => {
-      if (e.button !== 1) return;
-      const fileEl = e.target.closest('[data-file-path]');
-      if (fileEl) {
-        e.preventDefault();
-        openNote(fileEl.dataset.filePath, false, { newTab: true });
-      }
-    });
-    els.fileTree.addEventListener('contextmenu', (e) => {
-      if (state.mode === 'none' || isReadOnlyMobile()) return;
-      const folderEl = e.target.closest('[data-folder-path]');
-      const fileEl = e.target.closest('[data-file-path]');
+    } else if (e.key === 'ArrowUp' && len > 0) {
       e.preventDefault();
-      if (folderEl) {
-        e.stopPropagation();
-        openContextMenu(e.clientX, e.clientY, 'folder', folderEl.dataset.folderPath, folderEl);
-      } else if (fileEl) {
-        e.stopPropagation();
-        openContextMenu(e.clientX, e.clientY, 'file', fileEl.dataset.filePath, fileEl);
-      } else {
-        openContextMenu(e.clientX, e.clientY, 'root', '');
-      }
+      state.quickOpen.selectedIndex = (state.quickOpen.selectedIndex - 1 + len) % len;
+      renderQuickOpenList();
+    } else if (e.key === 'Enter' && len > 0) {
+      e.preventDefault();
+      selectQuickOpenItem(state.quickOpen.selectedIndex);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      closeQuickOpenModal();
+    }
+  });
+  els.quickOpenModal?.addEventListener('click', (e) => {
+    if (e.target === els.quickOpenModal) {
+      closeQuickOpenModal();
+      return;
+    }
+    const btn = e.target.closest('button[data-quick-open-idx]');
+    if (btn) selectQuickOpenItem(Number(btn.dataset.quickOpenIdx));
+  });
+
+  els.btnTestConn.addEventListener('click', async () => {
+    const box = els.testResultBox;
+    box.classList.remove('hidden');
+    box.className = 'p-2.5 rounded-lg text-xs bg-gray-100 dark:bg-obsidian-bg text-gray-600 dark:text-gray-300';
+    box.textContent = '연결 확인 중...';
+    try {
+      const info = await testGitHubConnection(els.inputToken.value, els.inputRepo.value, els.inputBranch.value);
+      box.className = 'p-2.5 rounded-lg text-xs bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800';
+      box.textContent = `연결 성공! (${info.fullName}, ${info.isPrivate ? 'Private' : 'Public'})`;
+    } catch (err) {
+      box.className = 'p-2.5 rounded-lg text-xs bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800';
+      box.textContent = `연결 실패: ${err.message}`;
+    }
+  });
+
+  els.btnSaveSettings.addEventListener('click', async () => {
+    const token = els.inputToken.value.trim();
+    const repo = normalizeRepoInput(els.inputRepo.value || DEFAULT_REPO);
+    const branch = els.inputBranch.value.trim() || 'main';
+    const normTpl = normalizeTargetFolder(els.inputTemplateFolder.value);
+    if (!normTpl.ok) {
+      showToast('올바른 템플릿 폴더 경로를 입력해 주세요.', 'warning');
+      return;
+    }
+    const templateFolder = normTpl.value || DEFAULT_TEMPLATE_FOLDER;
+    if (!repo || !repo.includes('/')) {
+      showToast('저장소 경로를 "owner/repo" 형식으로 입력해 주세요.', 'warning');
+      return;
+    }
+    const isGitChanged =
+      state.mode !== 'github' ||
+      state.config.token !== token ||
+      state.config.repo !== repo ||
+      state.config.branch !== branch;
+
+    state.settings.templateFolder = templateFolder;
+    saveAppSettings();
+
+    state.config = { token, repo, branch };
+    saveConfigToStorage(state.config);
+    syncServiceWorkerConfig().catch(() => { });
+    closeSettingsModal();
+
+    if (!isGitChanged) {
+      showToast('설정이 저장되었습니다.', 'success');
+      return;
+    }
+
+    state.mode = 'github';
+    state.activePath = null;
+    state.activeSha = null;
+    state.originalContent = '';
+    state.isDirty = false;
+    state.noteCache = {};
+    clearBlobCache();
+    state.baseViewState = {};
+    state.pendingChanges = {};
+    state.originalContents = {};
+    invalidateFileLookup();
+    state.conflictInfo = null;
+    els.conflictBanner.classList.add('hidden');
+    closePropDrawer();
+    resetNavHistory();
+    resetTabs();
+    saveLastScreen();
+    updateDirtyState();
+    await loadVaultTree();
+    applyViewMode();
+  });
+
+  // 확인 모달
+  els.btnConfirmCancel.addEventListener('click', closeConfirm);
+  els.btnConfirmOk.addEventListener('click', () => {
+    const cb = state.confirmCallback;
+    closeConfirm();
+    if (cb) cb();
+  });
+
+  // HTML 미리보기 모달
+  els.btnCloseHtmlPreview?.addEventListener('click', closeHtmlPreview);
+  els.htmlPreviewFrame?.addEventListener('load', () => {
+    if (els.htmlPreviewFrame.dataset.previewActive === 'true') {
+      setHtmlPreviewLoading(false);
+    }
+  });
+  els.htmlPreviewModal?.addEventListener('click', (e) => {
+    if (e.target === els.htmlPreviewModal) closeHtmlPreview();
+  });
+
+  // 탐색기 빈 영역 우클릭 & 컨텍스트 메뉴 제어
+  els.fileTree.addEventListener('click', (e) => {
+    const newTabBtn = e.target.closest('[data-file-new-tab]');
+    if (newTabBtn) {
+      e.stopPropagation();
+      openNote(newTabBtn.dataset.fileNewTab, false, { newTab: true });
+      return;
+    }
+    const folderEl = e.target.closest('[data-folder-path]');
+    if (folderEl) {
+      const fullPath = folderEl.dataset.folderPath;
+      if (state.expandedFolders.has(fullPath)) state.expandedFolders.delete(fullPath);
+      else state.expandedFolders.add(fullPath);
+      renderFileTree();
+      return;
+    }
+    const fileEl = e.target.closest('[data-file-path]');
+    if (fileEl) openNote(fileEl.dataset.filePath, false, { newTab: isNewTabClick(e) });
+  });
+  els.fileTree.addEventListener('mousedown', (e) => {
+    if (e.button === 1 && e.target.closest('[data-file-path]')) e.preventDefault();
+  });
+  els.fileTree.addEventListener('auxclick', (e) => {
+    if (e.button !== 1) return;
+    const fileEl = e.target.closest('[data-file-path]');
+    if (fileEl) {
+      e.preventDefault();
+      openNote(fileEl.dataset.filePath, false, { newTab: true });
+    }
+  });
+  els.fileTree.addEventListener('contextmenu', (e) => {
+    if (state.mode === 'none' || isReadOnlyMobile()) return;
+    const folderEl = e.target.closest('[data-folder-path]');
+    const fileEl = e.target.closest('[data-file-path]');
+    e.preventDefault();
+    if (folderEl) {
+      e.stopPropagation();
+      openContextMenu(e.clientX, e.clientY, 'folder', folderEl.dataset.folderPath, folderEl);
+    } else if (fileEl) {
+      e.stopPropagation();
+      openContextMenu(e.clientX, e.clientY, 'file', fileEl.dataset.filePath, fileEl);
+    } else {
+      openContextMenu(e.clientX, e.clientY, 'root', '');
+    }
+  });
+  els.fileTree.addEventListener('scroll', closeContextMenu, { passive: true });
+
+  const clearExplorerDragHighlight = () => {
+    els.fileTree.querySelectorAll('.ring-2.ring-violet-500').forEach(el => {
+      el.classList.remove('ring-2', 'ring-violet-500');
     });
-    els.fileTree.addEventListener('scroll', closeContextMenu, { passive: true });
+    els.fileTree.classList.remove('ring-2', 'ring-inset', 'ring-violet-500/70');
+  };
 
-    const clearExplorerDragHighlight = () => {
-      els.fileTree.querySelectorAll('.ring-2.ring-violet-500').forEach(el => {
-        el.classList.remove('ring-2', 'ring-violet-500');
-      });
-      els.fileTree.classList.remove('ring-2', 'ring-inset', 'ring-violet-500/70');
-    };
+  const canDropExplorerTarget = (drag, targetFolder) => {
+    if (!drag) return false;
+    if (drag.type === 'file') {
+      return getFolderFromPath(drag.path) !== targetFolder;
+    }
+    if (drag.type === 'folder') {
+      if (targetFolder === drag.path || targetFolder.startsWith(`${drag.path}/`)) return false;
+      return getFolderFromPath(drag.path) !== targetFolder;
+    }
+    return false;
+  };
 
-    const canDropExplorerTarget = (drag, targetFolder) => {
-      if (!drag) return false;
-      if (drag.type === 'file') {
-        return getFolderFromPath(drag.path) !== targetFolder;
-      }
-      if (drag.type === 'folder') {
-        if (targetFolder === drag.path || targetFolder.startsWith(`${drag.path}/`)) return false;
-        return getFolderFromPath(drag.path) !== targetFolder;
-      }
-      return false;
-    };
+  els.fileTree.addEventListener('dragstart', (e) => {
+    if (isReadOnlyMobile()) return;
+    const folderEl = e.target.closest('[data-folder-path]');
+    const fileEl = e.target.closest('[data-file-path]');
+    if (!folderEl && !fileEl) return;
+    const drag = folderEl
+      ? { type: 'folder', path: folderEl.dataset.folderPath }
+      : { type: 'file', path: fileEl.dataset.filePath };
+    state.explorerDragState = drag;
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', drag.path);
+    }
+    (folderEl || fileEl).classList.add('opacity-50');
+  });
 
-    els.fileTree.addEventListener('dragstart', (e) => {
-      if (isReadOnlyMobile()) return;
-      const folderEl = e.target.closest('[data-folder-path]');
-      const fileEl = e.target.closest('[data-file-path]');
-      if (!folderEl && !fileEl) return;
-      const drag = folderEl
-        ? { type: 'folder', path: folderEl.dataset.folderPath }
-        : { type: 'file', path: fileEl.dataset.filePath };
-      state.explorerDragState = drag;
-      if (e.dataTransfer) {
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', drag.path);
-      }
-      (folderEl || fileEl).classList.add('opacity-50');
-    });
+  let explorerAutoScrollRaf = null;
+  let explorerAutoScrollSpeed = 0;
 
-    let explorerAutoScrollRaf = null;
-    let explorerAutoScrollSpeed = 0;
+  const stopExplorerAutoScroll = () => {
+    explorerAutoScrollSpeed = 0;
+    if (explorerAutoScrollRaf !== null) {
+      cancelAnimationFrame(explorerAutoScrollRaf);
+      explorerAutoScrollRaf = null;
+    }
+  };
 
-    const stopExplorerAutoScroll = () => {
-      explorerAutoScrollSpeed = 0;
-      if (explorerAutoScrollRaf !== null) {
-        cancelAnimationFrame(explorerAutoScrollRaf);
-        explorerAutoScrollRaf = null;
-      }
-    };
+  const runExplorerAutoScroll = () => {
+    if (!state.explorerDragState || explorerAutoScrollSpeed === 0) {
+      explorerAutoScrollRaf = null;
+      return;
+    }
+    els.fileTree.scrollTop += explorerAutoScrollSpeed;
+    explorerAutoScrollRaf = requestAnimationFrame(runExplorerAutoScroll);
+  };
 
-    const runExplorerAutoScroll = () => {
-      if (!state.explorerDragState || explorerAutoScrollSpeed === 0) {
-        explorerAutoScrollRaf = null;
-        return;
-      }
-      els.fileTree.scrollTop += explorerAutoScrollSpeed;
+  const updateExplorerAutoScroll = (clientY) => {
+    const rect = els.fileTree.getBoundingClientRect();
+    const edge = 48; // 상/하단 자동 스크롤 감지 여백(px)
+    const maxSpeed = 12; // 프레임당 최대 스크롤 속도(px)
+    if (clientY < rect.top + edge) {
+      const ratio = Math.min(1, Math.max(0, (rect.top + edge - clientY) / edge));
+      explorerAutoScrollSpeed = -Math.ceil(ratio * maxSpeed);
+    } else if (clientY > rect.bottom - edge) {
+      const ratio = Math.min(1, Math.max(0, (clientY - (rect.bottom - edge)) / edge));
+      explorerAutoScrollSpeed = Math.ceil(ratio * maxSpeed);
+    } else {
+      stopExplorerAutoScroll();
+      return;
+    }
+    if (explorerAutoScrollRaf === null) {
       explorerAutoScrollRaf = requestAnimationFrame(runExplorerAutoScroll);
-    };
+    }
+  };
 
-    const updateExplorerAutoScroll = (clientY) => {
-      const rect = els.fileTree.getBoundingClientRect();
-      const edge = 48; // 상/하단 자동 스크롤 감지 여백(px)
-      const maxSpeed = 12; // 프레임당 최대 스크롤 속도(px)
-      if (clientY < rect.top + edge) {
-        const ratio = Math.min(1, Math.max(0, (rect.top + edge - clientY) / edge));
-        explorerAutoScrollSpeed = -Math.ceil(ratio * maxSpeed);
-      } else if (clientY > rect.bottom - edge) {
-        const ratio = Math.min(1, Math.max(0, (clientY - (rect.bottom - edge)) / edge));
-        explorerAutoScrollSpeed = Math.ceil(ratio * maxSpeed);
-      } else {
-        stopExplorerAutoScroll();
-        return;
-      }
-      if (explorerAutoScrollRaf === null) {
-        explorerAutoScrollRaf = requestAnimationFrame(runExplorerAutoScroll);
-      }
-    };
+  els.fileTree.addEventListener('dragend', () => {
+    state.explorerDragState = null;
+    els.fileTree.querySelectorAll('.opacity-50').forEach(el => el.classList.remove('opacity-50'));
+    clearExplorerDragHighlight();
+    stopExplorerAutoScroll();
+  });
 
-    els.fileTree.addEventListener('dragend', () => {
-      state.explorerDragState = null;
-      els.fileTree.querySelectorAll('.opacity-50').forEach(el => el.classList.remove('opacity-50'));
+  els.fileTree.addEventListener('dragover', (e) => {
+    const drag = state.explorerDragState;
+    if (!drag) return;
+    updateExplorerAutoScroll(e.clientY);
+
+    const folderEl = e.target.closest('[data-folder-path]');
+    const fileEl = e.target.closest('[data-file-path]');
+    const targetFolder = folderEl
+      ? folderEl.dataset.folderPath
+      : (fileEl ? getFolderFromPath(fileEl.dataset.filePath) : '');
+
+    if (!canDropExplorerTarget(drag, targetFolder)) {
+      clearExplorerDragHighlight();
+      return;
+    }
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    clearExplorerDragHighlight();
+    if (folderEl) {
+      folderEl.classList.add('ring-2', 'ring-violet-500');
+    } else if (targetFolder) {
+      const parentRow = els.fileTree.querySelector(`[data-folder-path="${cssEscape(targetFolder)}"]`);
+      (parentRow || els.fileTree).classList.add(
+        ...(parentRow ? ['ring-2', 'ring-violet-500'] : ['ring-2', 'ring-inset', 'ring-violet-500/70'])
+      );
+    } else {
+      els.fileTree.classList.add('ring-2', 'ring-inset', 'ring-violet-500/70');
+    }
+  });
+
+  els.fileTree.addEventListener('dragleave', (e) => {
+    if (!els.fileTree.contains(e.relatedTarget)) {
       clearExplorerDragHighlight();
       stopExplorerAutoScroll();
-    });
+    }
+  });
 
-    els.fileTree.addEventListener('dragover', (e) => {
-      const drag = state.explorerDragState;
-      if (!drag) return;
-      updateExplorerAutoScroll(e.clientY);
+  els.fileTree.addEventListener('drop', async (e) => {
+    stopExplorerAutoScroll();
+    const drag = state.explorerDragState;
+    state.explorerDragState = null;
+    clearExplorerDragHighlight();
+    if (!drag) return;
+    const folderEl = e.target.closest('[data-folder-path]');
+    const fileEl = e.target.closest('[data-file-path]');
+    const targetFolder = folderEl
+      ? folderEl.dataset.folderPath
+      : (fileEl ? getFolderFromPath(fileEl.dataset.filePath) : '');
 
-      const folderEl = e.target.closest('[data-folder-path]');
-      const fileEl = e.target.closest('[data-file-path]');
-      const targetFolder = folderEl
-        ? folderEl.dataset.folderPath
-        : (fileEl ? getFolderFromPath(fileEl.dataset.filePath) : '');
+    if (!canDropExplorerTarget(drag, targetFolder)) return;
+    e.preventDefault();
+    if (drag.type === 'file') {
+      await moveFileToFolder(drag.path, targetFolder);
+    } else {
+      const folderName = getBaseName(drag.path);
+      const newFolder = targetFolder ? `${targetFolder}/${folderName}` : folderName;
+      await relocateFolder(drag.path, newFolder);
+    }
+  });
+  window.addEventListener('resize', closeContextMenu);
+  document.addEventListener('pointerdown', (e) => {
+    if (
+      !els.contextMenu.classList.contains('hidden') &&
+      !e.target.closest('#contextMenu') &&
+      !e.target.closest('#btnFileMenu')
+    ) {
+      closeContextMenu();
+    }
+  });
+  els.contextMenu.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-ctx-action]');
+    if (btn) executeContextAction(btn.dataset.ctxAction);
+  });
+  els.fileUploadInput.addEventListener('change', (e) => {
+    handleFileUploadInput(e.target.files);
+    e.target.value = '';
+  });
 
-      if (!canDropExplorerTarget(drag, targetFolder)) {
-        clearExplorerDragHighlight();
+  // 탐색기 공용 입력 / 이동 모달 이벤트
+  els.btnCancelExplorerModal.addEventListener('click', closeExplorerModal);
+  els.btnConfirmExplorerModal.addEventListener('click', () => submitExplorerModal());
+  els.explorerModalInput.addEventListener('input', () => {
+    if (state.explorerFolderPicker.active) updateExplorerFolderPicker(true);
+  });
+  els.explorerModalInput.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    const picker = state.explorerFolderPicker;
+    if (picker.active) {
+      if (e.key === 'Tab' && picker.items[picker.selectedIndex]) {
+        e.preventDefault();
+        const useBackslash = els.explorerModalInput.value.includes('\\') && !els.explorerModalInput.value.includes('/');
+        const val = picker.items[picker.selectedIndex].value;
+        const target = useBackslash ? val.replace(/\//g, '\\') : val;
+        els.explorerModalInput.value = target;
+        els.explorerModalInput.setSelectionRange(target.length, target.length);
+        updateExplorerFolderPicker(true);
         return;
       }
-      e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-      clearExplorerDragHighlight();
-      if (folderEl) {
-        folderEl.classList.add('ring-2', 'ring-violet-500');
-      } else if (targetFolder) {
-        const parentRow = els.fileTree.querySelector(`[data-folder-path="${cssEscape(targetFolder)}"]`);
-        (parentRow || els.fileTree).classList.add(
-          ...(parentRow ? ['ring-2', 'ring-violet-500'] : ['ring-2', 'ring-inset', 'ring-violet-500/70'])
-        );
-      } else {
-        els.fileTree.classList.add('ring-2', 'ring-inset', 'ring-violet-500/70');
+      if (e.key === 'ArrowDown' && picker.items.length > 0) {
+        e.preventDefault();
+        picker.selectedIndex = (picker.selectedIndex + 1) % picker.items.length;
+        updateExplorerFolderHighlight();
+        els.explorerFolderList
+          .querySelector(`[data-folder-pick-idx="${picker.selectedIndex}"]`)
+          ?.scrollIntoView({ block: 'nearest' });
+        return;
       }
-    });
-
-    els.fileTree.addEventListener('dragleave', (e) => {
-      if (!els.fileTree.contains(e.relatedTarget)) {
-        clearExplorerDragHighlight();
-        stopExplorerAutoScroll();
-      }
-    });
-
-    els.fileTree.addEventListener('drop', async (e) => {
-      stopExplorerAutoScroll();
-      const drag = state.explorerDragState;
-      state.explorerDragState = null;
-      clearExplorerDragHighlight();
-      if (!drag) return;
-      const folderEl = e.target.closest('[data-folder-path]');
-      const fileEl = e.target.closest('[data-file-path]');
-      const targetFolder = folderEl
-        ? folderEl.dataset.folderPath
-        : (fileEl ? getFolderFromPath(fileEl.dataset.filePath) : '');
-
-      if (!canDropExplorerTarget(drag, targetFolder)) return;
-      e.preventDefault();
-      if (drag.type === 'file') {
-        await moveFileToFolder(drag.path, targetFolder);
-      } else {
-        const folderName = getBaseName(drag.path);
-        const newFolder = targetFolder ? `${targetFolder}/${folderName}` : folderName;
-        await relocateFolder(drag.path, newFolder);
-      }
-    });
-    window.addEventListener('resize', closeContextMenu);
-    document.addEventListener('pointerdown', (e) => {
-      if (
-        !els.contextMenu.classList.contains('hidden') &&
-        !e.target.closest('#contextMenu') &&
-        !e.target.closest('#btnFileMenu')
-      ) {
-        closeContextMenu();
-      }
-    });
-    els.contextMenu.addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-ctx-action]');
-      if (btn) executeContextAction(btn.dataset.ctxAction);
-    });
-    els.fileUploadInput.addEventListener('change', (e) => {
-      handleFileUploadInput(e.target.files);
-      e.target.value = '';
-    });
-
-    // 탐색기 공용 입력 / 이동 모달 이벤트
-    els.btnCancelExplorerModal.addEventListener('click', closeExplorerModal);
-    els.btnConfirmExplorerModal.addEventListener('click', () => submitExplorerModal());
-    els.explorerModalInput.addEventListener('input', () => {
-      if (state.explorerFolderPicker.active) updateExplorerFolderPicker(true);
-    });
-    els.explorerModalInput.addEventListener('keydown', (e) => {
-      if (e.isComposing || e.keyCode === 229) return;
-      const picker = state.explorerFolderPicker;
-      if (picker.active) {
-        if (e.key === 'Tab' && picker.items[picker.selectedIndex]) {
-          e.preventDefault();
-          const useBackslash = els.explorerModalInput.value.includes('\\') && !els.explorerModalInput.value.includes('/');
-          const val = picker.items[picker.selectedIndex].value;
-          const target = useBackslash ? val.replace(/\//g, '\\') : val;
-          els.explorerModalInput.value = target;
-          els.explorerModalInput.setSelectionRange(target.length, target.length);
-          updateExplorerFolderPicker(true);
-          return;
-        }
-        if (e.key === 'ArrowDown' && picker.items.length > 0) {
-          e.preventDefault();
-          picker.selectedIndex = (picker.selectedIndex + 1) % picker.items.length;
-          updateExplorerFolderHighlight();
-          els.explorerFolderList
-            .querySelector(`[data-folder-pick-idx="${picker.selectedIndex}"]`)
-            ?.scrollIntoView({ block: 'nearest' });
-          return;
-        }
-        if (e.key === 'ArrowUp' && picker.items.length > 0) {
-          e.preventDefault();
-          picker.selectedIndex = (picker.selectedIndex - 1 + picker.items.length) % picker.items.length;
-          updateExplorerFolderHighlight();
-          els.explorerFolderList
-            .querySelector(`[data-folder-pick-idx="${picker.selectedIndex}"]`)
-            ?.scrollIntoView({ block: 'nearest' });
-          return;
-        }
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          if (!e.shiftKey && picker.items.length > 0) {
-            selectExplorerFolderItem(picker.selectedIndex);
-          } else {
-            submitExplorerModal(els.explorerModalInput.value);
-          }
-          return;
-        }
+      if (e.key === 'ArrowUp' && picker.items.length > 0) {
+        e.preventDefault();
+        picker.selectedIndex = (picker.selectedIndex - 1 + picker.items.length) % picker.items.length;
+        updateExplorerFolderHighlight();
+        els.explorerFolderList
+          .querySelector(`[data-folder-pick-idx="${picker.selectedIndex}"]`)
+          ?.scrollIntoView({ block: 'nearest' });
+        return;
       }
       if (e.key === 'Enter') {
         e.preventDefault();
-        submitExplorerModal();
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        closeExplorerModal();
-      }
-    });
-
-    els.explorerFolderList.addEventListener('mouseover', (e) => {
-      const btn = e.target.closest('button[data-folder-pick-idx]');
-      if (!btn) return;
-      const idx = Number(btn.dataset.folderPickIdx);
-      if (state.explorerFolderPicker.selectedIndex === idx) return;
-      state.explorerFolderPicker.selectedIndex = idx;
-      updateExplorerFolderHighlight();
-    });
-
-    els.explorerFolderList.addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-folder-pick-idx]');
-      if (!btn) return;
-      selectExplorerFolderItem(Number(btn.dataset.folderPickIdx));
-    });
-
-    // ============================================================
-    // 11. 초기 실행
-    // ============================================================
-    resetNavHistory();
-    if (state.useBrowserHistory) {
-      history.replaceState({ gvEpoch: state.navEpoch, gvNavIndex: -1 }, '');
-    }
-    const saved = loadSavedConfig();
-    const savedSettings = loadAppSettings();
-    state.settings = {
-      templateFolder: DEFAULT_TEMPLATE_FOLDER,
-      theme: 'dark',
-      viewMode: window.innerWidth < 1024 ? 'preview' : 'split',
-      ...(savedSettings || {})
-    };
-    if (isReadOnlyMobile() || (window.innerWidth < 1024 && state.settings.viewMode === 'split')) {
-      state.viewMode = 'preview';
-    } else {
-      state.viewMode = state.settings.viewMode;
-    }
-    applyTheme(state.settings.theme);
-    loadAppVersion();
-
-    if (saved && saved.repo) {
-      state.config = { token: '', repo: '', branch: 'main', ...saved };
-      state.mode = 'github';
-      loadVaultTree({ restoreLast: true });
-      if (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
-        syncServiceWorkerConfig().catch(() => { });
+        if (!e.shiftKey && picker.items.length > 0) {
+          selectExplorerFolderItem(picker.selectedIndex);
+        } else {
+          submitExplorerModal(els.explorerModalInput.value);
+        }
+        return;
       }
     }
-    applyMobileReadOnlyState();
-    if (!(saved && saved.repo) && state.tabs.length === 0) {
-      openNewEmptyTab({ replaceHistory: true });
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      submitExplorerModal();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeExplorerModal();
     }
-  }) ();
+  });
+
+  els.explorerFolderList.addEventListener('mouseover', (e) => {
+    const btn = e.target.closest('button[data-folder-pick-idx]');
+    if (!btn) return;
+    const idx = Number(btn.dataset.folderPickIdx);
+    if (state.explorerFolderPicker.selectedIndex === idx) return;
+    state.explorerFolderPicker.selectedIndex = idx;
+    updateExplorerFolderHighlight();
+  });
+
+  els.explorerFolderList.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-folder-pick-idx]');
+    if (!btn) return;
+    selectExplorerFolderItem(Number(btn.dataset.folderPickIdx));
+  });
+
+  // ============================================================
+  // 11. 초기 실행
+  // ============================================================
+  resetNavHistory();
+  if (state.useBrowserHistory) {
+    history.replaceState({ gvEpoch: state.navEpoch, gvNavIndex: -1 }, '');
+  }
+  const saved = loadSavedConfig();
+  const savedSettings = loadAppSettings();
+  state.settings = {
+    templateFolder: DEFAULT_TEMPLATE_FOLDER,
+    theme: 'dark',
+    viewMode: window.innerWidth < 1024 ? 'preview' : 'split',
+    ...(savedSettings || {})
+  };
+  if (isReadOnlyMobile() || (window.innerWidth < 1024 && state.settings.viewMode === 'split')) {
+    state.viewMode = 'preview';
+  } else {
+    state.viewMode = state.settings.viewMode;
+  }
+  applyTheme(state.settings.theme);
+  loadAppVersion();
+
+  if (saved && saved.repo) {
+    state.config = { token: '', repo: '', branch: 'main', ...saved };
+    state.mode = 'github';
+    loadVaultTree({ restoreLast: true });
+    if (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+      syncServiceWorkerConfig().catch(() => { });
+    }
+  }
+  applyMobileReadOnlyState();
+  if (!(saved && saved.repo) && state.tabs.length === 0) {
+    openNewEmptyTab({ replaceHistory: true });
+  }
+})();
