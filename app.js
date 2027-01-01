@@ -4538,7 +4538,6 @@
     return { owner, repo, branch: state.config.branch || 'main', token: state.config.token };
   }
 
-  async function syncServiceWorkerConfig() {
     let cachedSwReg = null;
     let lastSwConfigKey = '';
     let htmlPreviewSeq = 0;

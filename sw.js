@@ -30,13 +30,10 @@ let ghConfig = null; // { owner, repo, branch, token }
 let swDbPromise = null;
 
 function openSwDb() {
-  return new Promise((resolve) => {
     if (swDbPromise) return swDbPromise;
     swDbPromise = new Promise((resolve) => {
       const req = indexedDB.open(SW_DB_NAME, 1);
       req.onupgradeneeded = (e) => e.target.result.createObjectStore(SW_STORE);
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
       req.onsuccess = () => {
         const db = req.result;
         db.onclose = () => { swDbPromise = null; };
@@ -122,7 +119,6 @@ self.addEventListener('install', () => self.skipWaiting());
     if (e.request.method === 'PUT') {
       e.respondWith(handlePreviewSave(reqUrl, scopeUrl, e.request));
     } else if (e.request.method === 'GET') {
-      e.respondWith(handlePreviewRead(reqUrl, scopeUrl));
       e.respondWith(handlePreviewRead(reqUrl, scopeUrl, e));
     }
   });
@@ -131,7 +127,6 @@ self.addEventListener('install', () => self.skipWaiting());
     return decodeURIComponent(reqUrl.pathname.slice((scopeUrl.pathname + PREVIEW_PREFIX).length));
   }
 
-  async function handlePreviewRead(reqUrl, scopeUrl) {
     function getFileExt(filePath) {
       const dot = filePath.lastIndexOf('.');
       return dot >= 0 ? filePath.slice(dot + 1).toLowerCase() : '';
@@ -169,11 +164,10 @@ self.addEventListener('install', () => self.skipWaiting());
       };
       if (ifNoneMatch) reqHeaders['If-None-Match'] = ifNoneMatch;
 
-      const res = await fetch(buildApiUrl(cfg, filePath), {
+      return fetch(buildApiUrl(cfg, filePath), {
         headers: reqHeaders,
         cache: immutable ? 'default' : 'no-cache',
       });
-      return res;
     }
 
     async function storeInCache(cache, cacheKey, res, headers) {
@@ -224,22 +218,11 @@ self.addEventListener('install', () => self.skipWaiting());
       }
 
       const filePath = getPreviewPath(reqUrl, scopeUrl);
-      const bust = reqUrl.searchParams.get('v') || Date.now();
-      const apiUrl =
-        `https://api.github.com/repos/${cfg.owner}/${cfg.repo}` +
-        `/contents/${encodePath(filePath)}?ref=${encodeURIComponent(cfg.branch || 'main')}&_=${encodeURIComponent(bust)}`;
       const rawVersion = reqUrl.searchParams.get('v') || '';
       const isImmutable = SHA_RE.test(rawVersion);
       const isStaticAsset = STATIC_ASSET_EXTS.has(getFileExt(filePath));
       const cacheKey = buildCacheKey(scopeUrl, cfg, filePath, isImmutable ? rawVersion : '');
 
-      const res = await fetch(apiUrl, {
-        headers: {
-          Authorization: `Bearer ${cfg.token}`,
-          Accept: 'application/vnd.github.raw',
-        },
-        cache: 'no-store',
-      });
       let cache = null;
       let cached = null;
       try {
@@ -287,8 +270,6 @@ self.addEventListener('install', () => self.skipWaiting());
         });
       }
 
-      const ext = filePath.split('.').pop().toLowerCase();
-      const contentType = MIME_MAP[ext] || res.headers.get('content-type') || 'application/octet-stream';
       const headers = buildPreviewHeaders(filePath, res.headers, { immutable: isImmutable });
       const cacheCopy = cache ? res.clone() : null;
       if (cache && cacheCopy) {
@@ -297,10 +278,6 @@ self.addEventListener('install', () => self.skipWaiting());
 
       return new Response(res.body, {
         status: 200,
-        headers: {
-          'Content-Type': contentType,
-          'Cache-Control': 'no-store',
-        },
         headers,
       });
     }
